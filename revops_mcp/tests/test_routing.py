@@ -99,3 +99,21 @@ def test_made_up_links_are_caught():
     ok = dict((n, ok) for n, ok, _ in check(f"<https://x/Evergale|Evergale> moved. {links}", cro, [], set()))
     bad = dict((n, ok) for n, ok, _ in check(f"<https://x|Evergale> moved. {links}", cro, [], set()))
     assert ok["no made-up links"] and not bad["no made-up links"]
+
+
+def test_cro_message_must_link_on_track_examples():
+    from messages import check
+    res = {q: dict(v) for q, v in RESULTS.items()}
+    good_row = {"account": "Goodco", "prior_arr": 100_000, "renewal_date": "2027-01-10", "rep": "Rachel Sutton",
+                "url": "https://x/Goodco", "strengths": [{"code": "HIGH_USAGE", "detail": "92% of licenses in use"}]}
+    res["next_quarter"]["on_track"] = [good_row]
+    cro = next(p for p in route(res, {}, TEAM) if p["role"] == "cro_revops")
+    assert [r["account"] for r in cro["on_track"]] == ["Goodco"]
+    for r in cro["items"]:
+        r["url"] = f"https://x/{r['account']}"
+    links = " ".join(f"<{r['url']}|{r['account']}>" for r in cro["items"])
+    ok = dict((n, ok) for n, ok, _ in check(f"{links}\n🟢 <https://x/Goodco|Goodco> · $100K · 92% of licenses in use",
+                                              cro, [], set()))
+    assert all(ok.values()), ok
+    missing = dict((n, ok) for n, ok, _ in check(links, cro, [], set()))
+    assert not missing["mentions every renewal routed to this reader"]

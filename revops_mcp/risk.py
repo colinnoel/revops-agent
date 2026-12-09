@@ -3,6 +3,9 @@
 Every renewal starts at 0. Each warning sign found in Salesforce adds points.
 40+ = At Risk, 20-39 = Watch, under 20 = Healthy. The rep's Renewal_Status__c
 is NOT used in the score. It is only compared against the score afterwards.
+
+Strengths are the opposite: positive evidence (high usage, recent contact, ...). They never change
+the score. They explain why a renewal is on track, and pick the On Track examples worth showing.
 """
 import datetime as dt
 from dataclasses import dataclass, asdict
@@ -14,7 +17,7 @@ POINTS = {
     "PAST_DUE": 30,       # renewal date has passed, opp still open
     "SLIPPING": 20,       # renewal date still ahead, but close date is after it
     "DOWNSELL": 20,       # expected amount at least 10% below prior ARR
-    "LOW_USAGE": 20,      # license utilization under 50%
+    "LOW_USAGE": 20,      # license utilization under 50% over the last 30 days
     "CHAMPION_LEFT": 15,  # a Champion contact role on this renewal or its original deal has left the company
     "ESCALATIONS": 15,    # at least one open High-priority case
     "GONE_QUIET": 10,     # no completed activity in the last 30 days
@@ -27,6 +30,15 @@ QUIET_DAYS = 30
 STALLED_DAYS = 60
 EARLY_STAGES = ("Renewal Planning", "Value Review")  # before the renewal quote goes out
 DEMO_FILTER = "Data_Source__c = 'Demo Data'"
+USAGE_WINDOWS = (30, 90, 180)  # License_Utilization_<n>d__c; 30 days is the one that's scored
+
+# ---- Strengths: positive evidence, shown but not scored (docs/risk-rubric.md) ----
+HIGH_USAGE_PCT = 80
+RECENT_TOUCH_DAYS = 14
+EXPANSION_THRESHOLD = 1.05
+LATE_STAGES = ("Renewal Quote", "Negotiation")  # the renewal quote has gone out
+ON_TRACK_MIN_STRENGTHS = 3
+ON_TRACK_PICKS = 2
 
 
 @dataclass
@@ -34,6 +46,20 @@ class Signal:
     code: str
     points: int
     detail: str
+
+
+@dataclass
+class Strength:
+    code: str
+    detail: str
+
+
+def usage_text(ctx: dict) -> str:
+    """'31% of licenses in use over the last 30 days (90 days: 45%, 180 days: 62%)': the score uses 30 days,
+    the longer windows show whether usage is falling or rising."""
+    longer = [f"{n} days: {ctx[f'usage_{n}d']:.0f}%" for n in USAGE_WINDOWS[1:] if ctx.get(f"usage_{n}d") is not None]
+    return (f"{ctx['utilization']:.0f}% of licenses in use over the last 30 days"
+            + (f" ({', '.join(longer)})" if longer else ""))
 
 
 def band(score: int) -> str:
@@ -85,7 +111,7 @@ def score_renewal(opp: dict, ctx: dict, as_of: dt.date) -> list[Signal]:
 
     util = ctx.get("utilization")
     if util is not None and util < LOW_USAGE_PCT:
-        sig.append(Signal("LOW_USAGE", POINTS["LOW_USAGE"], f"Only {util:.0f}% of licenses in use"))
+        sig.append(Signal("LOW_USAGE", POINTS["LOW_USAGE"], f"Only {usage_text(ctx)}"))
 
     if ctx.get("champions_left"):
         who = "; ".join(f"{c['Name']} ({c.get('Title') or 'no title'})" for c in ctx["champions_left"])
@@ -113,20 +139,53 @@ def score_renewal(opp: dict, ctx: dict, as_of: dt.date) -> list[Signal]:
     return sorted(sig, key=lambda s: -s.points)
 
 
+def find_strengths(opp: dict, ctx: dict, as_of: dt.date) -> list[Strength]:
+    """Positive evidence for one renewal. Same inputs as score_renewal; never changes the score."""
+    out = []
+    util = ctx.get("utilization")
+    if util is not None and util >= HIGH_USAGE_PCT:
+        out.append(Strength("HIGH_USAGE", usage_text(ctx)))
+    last = ctx.get("last_activity")
+    if last is not None and (as_of - last).days <= RECENT_TOUCH_DAYS:
+        what = ctx.get("last_activity_subject") or "Completed activity"
+        out.append(Strength("RECENT_TOUCH", f"{what} on {last} ({(as_of - last).days} days ago)"))
+    if ctx.get("active_champions") and not ctx.get("champions_left"):
+        who = "; ".join(f"{c['Name']} ({c.get('Title') or 'no title'})" for c in ctx["active_champions"])
+        out.append(Strength("CHAMPION_ENGAGED", f"Champion still on the renewal: {who}"))
+    if opp["StageName"] in LATE_STAGES:
+        out.append(Strength("QUOTE_OUT", f"Renewal quote is out (stage: {opp['StageName']})"))
+    prior, amount = opp.get("Prior_ARR__c"), opp.get("Amount")
+    if prior and amount is not None and amount >= EXPANSION_THRESHOLD * prior:
+        out.append(Strength("EXPANDING", f"Expected {money(amount)} vs prior ARR {money(prior)} ({(amount - prior) / prior:+.0%})"))
+    return out
+
+
+def on_track_picks(rows: list[dict]) -> list[dict]:
+    """The On Track renewals worth showing: no warning signs at all, the rep agrees, and at least
+    ON_TRACK_MIN_STRENGTHS strengths. Biggest ARR first, at most ON_TRACK_PICKS."""
+    ok = [r for r in rows if r["score"] == 0 and r["rep_status"] == "On Track"
+          and len(r["strengths"]) >= ON_TRACK_MIN_STRENGTHS]
+    return sorted(ok, key=lambda r: (-(r["prior_arr"] or 0), r["renewal_date"]))[:ON_TRACK_PICKS]
+
+
 # ---------------------------------------------------------------------------
 # Loading from Salesforce
 # ---------------------------------------------------------------------------
 RENEWAL_FIELDS = ("Id, Name, Demo_External_Id__c, AccountId, Account.Name, Account.Segment__c, "
-                  "Account.License_Utilization__c, Account.Demo_Rep__c, Owner.Name, Owner.Manager.Name, StageName, CloseDate, Amount, Prior_ARR__c, "
+                  "Account.License_Utilization_30d__c, Account.License_Utilization_90d__c, Account.License_Utilization_180d__c, "
+                  "Account.Demo_Rep__c, Owner.Name, Owner.Manager.Name, StageName, CloseDate, Amount, Prior_ARR__c, "
                   "Contract_Start_Date__c, Renewal_Status__c, NextStep, Description, Original_Opportunity__c, "
                   "Original_Opportunity__r.Name")
 
 
 def _account_context(sf: Salesforce, opps: list[dict], as_of: dt.date) -> dict:
     acc_ids = sorted({o["AccountId"] for o in opps})
-    ctx = {a: {"escalations": [], "last_activity": None} for a in acc_ids}
+    ctx = {a: {"escalations": [], "last_activity": None, "last_activity_subject": None} for a in acc_ids}
     for o in opps:
-        ctx[o["AccountId"]]["utilization"] = o["Account"]["License_Utilization__c"]
+        acc = o["Account"]
+        ctx[o["AccountId"]]["utilization"] = acc["License_Utilization_30d__c"]
+        for n in USAGE_WINDOWS[1:]:
+            ctx[o["AccountId"]][f"usage_{n}d"] = acc[f"License_Utilization_{n}d__c"]
     if not acc_ids:
         return ctx
     for c in sf.query(f"SELECT AccountId, CaseNumber, Subject, Status FROM Case WHERE IsClosed = false "
@@ -134,11 +193,12 @@ def _account_context(sf: Salesforce, opps: list[dict], as_of: dt.date) -> dict:
         ctx[c["AccountId"]]["escalations"].append(c)
     # Newest completed task per account (Task.ActivityDate can't be MAX()-ed in SOQL, so sort and take the first)
     since = as_of - dt.timedelta(days=365)
-    for t in sf.query(f"SELECT AccountId, ActivityDate FROM Task WHERE Status = 'Completed' "
+    for t in sf.query(f"SELECT AccountId, ActivityDate, Subject FROM Task WHERE Status = 'Completed' "
                       f"AND ActivityDate >= {since.isoformat()} AND ActivityDate <= {as_of.isoformat()} "
-                      f"AND AccountId IN {soql_ids(acc_ids)} ORDER BY ActivityDate DESC"):
+                      f"AND AccountId IN {soql_ids(acc_ids)} ORDER BY ActivityDate DESC, Subject"):
         if ctx[t["AccountId"]]["last_activity"] is None:
             ctx[t["AccountId"]]["last_activity"] = dt.date.fromisoformat(t["ActivityDate"])
+            ctx[t["AccountId"]]["last_activity_subject"] = t["Subject"]
     return ctx
 
 
@@ -177,7 +237,7 @@ def _disagreement(rep_status: str, b: str):
     return None
 
 
-def _row(sf, o, signals):
+def _row(sf, o, signals, strengths=()):
     score = sum(s.points for s in signals)
     b = band(score)
     return {
@@ -188,7 +248,8 @@ def _row(sf, o, signals):
         "owner_manager": (o["Owner"].get("Manager") or {}).get("Name"), "renewal_date": o["Contract_Start_Date__c"], "close_date": o["CloseDate"],
         "stage": o["StageName"], "prior_arr": o["Prior_ARR__c"], "expected_amount": o["Amount"],
         "rep_status": o["Renewal_Status__c"], "score": score, "band": b,
-        "signals": [asdict(s) for s in signals], "rep_vs_evidence": _disagreement(o["Renewal_Status__c"], b),
+        "signals": [asdict(s) for s in signals], "strengths": [asdict(s) for s in strengths],
+        "rep_vs_evidence": _disagreement(o["Renewal_Status__c"], b),
         "salesforce_id": o["Id"], "account_id": o["AccountId"], "demo_id": o.get("Demo_External_Id__c"),
         "url": sf.record_url(o["Id"]),
     }
@@ -228,8 +289,14 @@ def assess_renewals(sf: Salesforce, period: str = "this_quarter", as_of: dt.date
     opps = sf.query(f"SELECT {RENEWAL_FIELDS} FROM Opportunity WHERE {' AND '.join(where)} "
                     "ORDER BY Contract_Start_Date__c")
     ctx, champs = _account_context(sf, opps, as_of), _champions(sf, opps)
-    rows = [_row(sf, o, score_renewal(o, _context_for(o, ctx, champs), as_of)) for o in opps]
+    rows = []
+    for o in opps:
+        c = _context_for(o, ctx, champs)
+        rows.append(_row(sf, o, score_renewal(o, c, as_of), find_strengths(o, c, as_of)))
     rows.sort(key=lambda r: (-r["score"], -(r["prior_arr"] or 0)))
+    picks = on_track_picks(rows)
+    for r in rows:
+        r["on_track_pick"] = r in picks
 
     def total(b):
         sel = [r for r in rows if r["band"] == b]
@@ -243,6 +310,9 @@ def assess_renewals(sf: Salesforce, period: str = "this_quarter", as_of: dt.date
                     "hidden_risk": _flag_total(rows, "hidden_risk"),
                     "unsupported_flags": _flag_total(rows, "unsupported_flag")},
         "rubric": "docs/risk-rubric.md: At Risk >= 40 points, Watch 20-39, Healthy < 20",
+        # On Track examples to show, with their strengths (code picks them; see on_track_picks)
+        "on_track": [{k: r[k] for k in ("account", "prior_arr", "renewal_date", "rep", "strengths", "url")}
+                     for r in picks],
         "renewals": rows,
     }
 
@@ -271,7 +341,7 @@ def renewal_detail(sf: Salesforce, ref: str, as_of: dt.date | None = None, demo_
               for x in open_opps[1:]]
     acc = o["AccountId"]
     ctx = _context_for(o, _account_context(sf, [o], as_of), _champions(sf, [o]))
-    result = _row(sf, o, score_renewal(o, ctx, as_of))
+    result = _row(sf, o, score_renewal(o, ctx, as_of), find_strengths(o, ctx, as_of))
     result["as_of"] = as_of.isoformat()
     if others:
         result["other_open_renewals_matching"] = others
@@ -290,7 +360,7 @@ def renewal_detail(sf: Salesforce, ref: str, as_of: dt.date | None = None, demo_
                               f"FROM OpportunityContactRole WHERE OpportunityId IN "
                               f"{soql_ids([x for x in (o['Id'], o.get('Original_Opportunity__c')) if x])} "
                               "ORDER BY IsPrimary DESC, Role")],
-        "license_utilization_pct": o["Account"]["License_Utilization__c"],
+        "license_utilization_pct": {f"last_{n}_days": o["Account"][f"License_Utilization_{n}d__c"] for n in USAGE_WINDOWS},
     }
     for recs in result["evidence"].values():
         if isinstance(recs, list):

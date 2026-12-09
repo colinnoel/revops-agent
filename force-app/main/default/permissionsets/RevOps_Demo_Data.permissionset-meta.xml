@@ -15,7 +15,9 @@
     <fieldPermissions><editable>true</editable><field>Opportunity.Contract_Start_Date__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Opportunity.Contract_End_Date__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Opportunity.Prior_ARR__c</field><readable>true</readable></fieldPermissions>
-    <fieldPermissions><editable>true</editable><field>Account.License_Utilization__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Account.License_Utilization_30d__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Account.License_Utilization_90d__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Account.License_Utilization_180d__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Contact.Left_Company__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Case.Data_Source__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Task.Data_Source__c</field><readable>true</readable></fieldPermissions>

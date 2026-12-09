@@ -95,3 +95,21 @@ def test_hidden_risk_and_unsupported_flag_totals(sf, key):
     assert res["hidden_risk"]["prior_arr"] == pytest.approx(sum(float(k["prior_arr"]) for k in hidden))
     assert res["unsupported_flags"]["count"] == len(unsupported)
     assert res["unsupported_flags"]["prior_arr"] == pytest.approx(sum(float(k["prior_arr"]) for k in unsupported))
+
+
+def test_strengths_match(key, all_open):
+    wrong = []
+    for rid, k in key.items():
+        got = {s["code"] for s in all_open[rid]["strengths"]}
+        want = set(filter(None, k["strengths"].split(";")))
+        if got != want:
+            wrong.append((rid, k["account"], sorted(want), sorted(got)))
+    assert not wrong, wrong
+
+
+@pytest.mark.parametrize("period", ["this_quarter", "next_quarter"])
+def test_on_track_picks_match(sf, key, period):
+    res = risk.assess_renewals(sf, period, AS_OF)
+    want = {k["account"] for k in key.values() if k[f"on_track_pick_{period}"] == "yes"}
+    assert {p["account"] for p in res["on_track"]} == want
+    assert want, "the demo data should show at least one On Track example each quarter"

@@ -1,106 +1,103 @@
-> **Sample output** from `brief/demo.sh` on December 8, 2026, using the seeded demo org. The overnight change was simulated. Record links point to a placeholder org.
+> **Sample output** from `brief/run_brief.py` on December 9, 2026, using the seeded demo org. The overnight change was simulated. Record links point to a placeholder org.
 
-# Renewal risk brief: December 8, 2026
+# Renewal risk brief: December 9, 2026
 
-## What changed since 2026-12-08
-- Evergale Networks ($54K) moved from Watch to At Risk. New signals: the champion left and a high-priority case was escalated.
+## What changed since 2026-12-09
+- **Brightpath Transit ($61.5K)** moved Watch → At Risk because its champion left (new: CHAMPION_LEFT).
 
 # This quarter
 
-## $705.5K at risk this quarter (2 of 3 renewals)
+## $166.5K at risk this quarter (2 of 3 renewals)
 
 | | Account | ARR | Renews | Rep says |
 |---|---|---|---|---|
-| 🔴 | Zephyr Retail Co | $116K | Dec 4 (past due) | At Risk - Delayed |
-| 🔴⚠️ | Orchard Systems | $589.5K | Dec 15 | On Track |
-| 🟢 | Northpass Consulting | $50.5K | Dec 22 | On Track |
+| 🔴 | Zephyr Retail Co | $116K | Dec 5 (past due) | At Risk - Delayed |
+| 🔴 ⚠️ | Northpass Consulting | $50.5K | Dec 23 | On Track |
+| 🟢 | Orchard Systems | $589.5K | Dec 16 | On Track |
 
-⚠️ Hidden risk: $589.5K (1 account, Orchard Systems). The rep says On Track, but the evidence says At Risk.
+⚠️ Hidden risk: $50.5K (Northpass Consulting). The rep says On Track, but the evidence says At Risk.
 
 ---
 
 ### 🔴 Zephyr Retail Co: $116K
-**Why:** 4 days past renewal and still open · champion Ava Underwood left · no activity for 51 days · still in Perception Analysis
-**Do:** Find a new executive sponsor this week and get a short-term extension signed so the customer doesn't lapse while the deal slips to Feb 10.
+**Why:** 4 days past its renewal date and still open · champion Ava Underwood left the company, and no other champion is on the renewal · no activity in 59 days · still in Value Review
+**Do:** Rachel Sutton should find a new exec sponsor this week and get a short-term extension signed while the renewal is finished.
 
-### 🔴⚠️ Orchard Systems: $589.5K
-**Why:** 26% of licenses in use · high-priority case #00001292 open (integration errors) · no activity for 116 days · rep says On Track
-**Do:** This is the biggest renewal of the quarter and it renews in 7 days. Get the rep on the phone today, close case #00001292 before signature, and confirm the $629.5K expected amount is still realistic.
+### 🔴 ⚠️ Northpass Consulting: $50.5K
+**Why:** only 34% of licenses in use (down from 65% over 180 days) · open High-priority case #00001734 (data export) · no activity in 80 days
+**Do:** David Kim should get case #00001734 fixed and meet champion Aaron Jensen before Dec 23, then change the status to At Risk.
+
+### 🟢 Orchard Systems: $589.5K
+**Why:** 98% of licenses in use · exec sponsor sync 7 days ago · champion Theo Castillo still engaged · quote out · expanding +17% ($690.5K)
+**Do:** Get the signature before Dec 16 and ask for a reference.
 
 ---
 
 **Links**
-- Zephyr: https://your-org.my.salesforce.com/006jV000003YAzJQAW
-- Orchard: https://your-org.my.salesforce.com/006jV000003YAzpQAG
-- Northpass: https://your-org.my.salesforce.com/006jV000003YAzsQAG
+- Zephyr: https://your-org.my.salesforce.com/006jV000003ZGplQAG
+- Northpass: https://your-org.my.salesforce.com/006jV000003ZGqKQAW
+- Orchard: https://your-org.my.salesforce.com/006jV000003ZGqHQAW
 
 # Next quarter
 
-## $831.5K at risk next quarter (7 of 10 renewals)
+## $452K at risk next quarter (5 of 9 renewals)
 
 | | Account | ARR | Renews | Rep says |
 |---|---|---|---|---|
-| 🔴 | Summit Ash Outfitters | $440.5K → $293K | Jan 1 | At Risk - Downsell |
-| 🔴 | Meridian Manufacturing | $35K → $26.5K | Mar 25 | At Risk - Downsell |
-| 🔴⚠️ | Evergale Networks | $54K | Feb 17 | On Track |
-| 🔴⚠️ | Orchard Systems (Data Connectors) | $148.5K | Mar 31 | On Track |
-| 🔴 | Ivory Gate Retail Co | $11.5K | Mar 9 | At Risk - Delayed |
-| 🔴⚠️ | Ember Software | $80.5K | Mar 14 | On Track |
-| 🔴⚠️ | Brightpath Transit | $61.5K | Mar 3 | On Track |
-| 🟢⚠️ | Moonridge Labs | $267.5K | Jan 20 | At Risk - Delayed |
-| 🟢 | Ember Care Partners | $41K | Mar 23 | On Track |
-| 🟢 | Foxglove Lending | $7.5K | Mar 8 | On Track |
+| 🔴 | Moonridge Labs | $267.5K → $206.5K | Jan 21 | At Risk - Downsell |
+| 🔴 | Ember Software | $80.5K | Mar 15 | At Risk - Delayed |
+| 🔴 ⚠️ | Meridian Manufacturing | $35K | Mar 26 | On Track |
+| 🔴 ⚠️ | Brightpath Transit | $61.5K | Mar 4 | On Track |
+| 🔴 ⚠️ | Foxglove Lending | $7.5K | Mar 9 | On Track |
+| 🟢 | Summit Ash Outfitters | $440.5K | Jan 2 | On Track |
+| 🟢 ⚠️ | Evergale Networks | $54K | Feb 18 | At Risk - Delayed |
+| 🟢 | Ember Care Partners | $41K | Mar 24 | On Track |
+| 🟢 | Ivory Gate Retail Co | $11.5K | Mar 10 | On Track |
 
-⚠️ Hidden risk: $344.5K (4 accounts: Evergale, Orchard, Ember Software, Brightpath). Reps say On Track, but the evidence says At Risk. Unsupported flag: $267.5K (Moonridge Labs). The rep says At Risk, but no risk signals were found.
+⚠️ Hidden risk: $104K (Meridian, Brightpath, Foxglove). The reps say On Track, but the evidence says At Risk. Unsupported flag: $54K (Evergale). The rep says At Risk, but Salesforce shows no evidence of risk.
 
 ---
 
-### 🔴 Summit Ash Outfitters: $440.5K → $293K
-**Why:** 33% downsell · 36% of licenses in use · high-priority case #00001310 open (data export) · still in Perception Analysis with 24 days to renewal
-**Do:** Close case #00001310 and run a usage review before Jan 1. Bring in an executive to defend the $147.5K downsell gap.
+### 🔴 Moonridge Labs: $267.5K → $206.5K
+**Why:** downsell of -23% · only 30% of licenses in use (down from 59% over 180 days) · open High-priority case #00001742 (sync failures)
+**Do:** Elena Fischer should escalate case #00001742 and build a usage recovery plan with champion Rafael Varga before the Jan 21 renewal to defend the downsell.
 
-### 🔴 Meridian Manufacturing: $35K → $26.5K
-**Why:** 24% downsell · 34% of licenses in use · high-priority case #00001248 open (integration errors)
-**Do:** Fix case #00001248 first, then plan an adoption push to limit the downsell.
+### 🔴 Ember Software: $80.5K
+**Why:** close date is 33 days after the renewal date, so the customer would lapse · champion Carmen Patel left the company · no activity in 100 days
+**Do:** Marcus Lee should find a new champion and move the close date before Mar 15.
 
-### 🔴⚠️ Evergale Networks: $54K
-**Why:** 24% of licenses in use · champion Dana Underwood left · case #00001340 escalated: customer is "considering alternatives at renewal" · rep says On Track
-**Do:** The rep's status is out of date. Have them change it to At Risk and set up an executive call on the escalation this week.
+### 🔴 ⚠️ Meridian Manufacturing: $35K
+**Why:** only 27% of licenses in use (down from 50% over 180 days) · escalated High-priority case #00001701 (sync failures) · no activity in 45 days
+**Do:** Marcus Lee should run an adoption review with Bianca Walsh once the case is resolved, then change the status to At Risk.
 
-### 🔴⚠️ Orchard Systems (Data Connectors): $148.5K
-**Why:** 26% of licenses in use · high-priority case #00001292 open · no activity for 116 days · rep says On Track
-**Do:** Handle this together with the Dec 15 Orchard renewal above. It's the same account with the same problems.
+### 🔴 ⚠️ Brightpath Transit: $61.5K
+**Why:** champion Quinn Zimmerman left the company · 2 High-priority cases, including #00001768, an exec escalation saying they are "considering alternatives at renewal" · no activity in 60 days
+**Do:** Rachel Sutton should set up an exec-to-exec call on the escalation this week and find a new champion.
 
-### 🔴 Ivory Gate Retail Co: $11.5K
-**Why:** close date is 52 days after the renewal date, so the customer would lapse · champion Noah Walsh left · no activity for 99 days
-**Do:** Move the close date back to Mar 9 or earlier and find a new contact.
+### 🔴 ⚠️ Foxglove Lending: $7.5K
+**Why:** champion Hiro Osei left the company · escalated High-priority case #00001681 (integration errors) · no activity in 54 days
+**Do:** Rachel Sutton should close case #00001681 and find a new champion. Low dollars, so keep it light.
 
-### 🔴⚠️ Ember Software: $80.5K
-**Why:** champion Carmen Patel left · 2 high-priority cases open (#00001229 escalated, #00001230) · no activity for 76 days · rep says On Track
-**Do:** Have the rep change the status, find a new champion and work both cases to closure.
+### 🟢 ⚠️ Evergale Networks: $54K
+**Why:** no risk signals · touch 10 days ago · champion Dana Underwood still engaged · quote out. The rep still has it flagged At Risk - Delayed.
+**Do:** Ask Rachel Sutton what's behind the flag. Either log the evidence in Salesforce or set the status back to On Track.
 
-### 🔴⚠️ Brightpath Transit: $61.5K
-**Why:** champion Quinn Zimmerman left · case #00001236 escalated (integration errors) · no activity for 54 days · rep says On Track
-**Do:** Have the rep change the status and get a new contact by name before the proposal goes out.
+### 🟢 Summit Ash Outfitters: $440.5K
+**Why:** 93% of licenses in use · training session 8 days ago · champion Jade Walsh still engaged · quote out
+**Do:** Get the signature before the Jan 2 renewal so it doesn't slip over the holidays.
 
-### 🟢⚠️ Moonridge Labs: $267.5K
-**Why:** the rep says At Risk - Delayed, but no signals fired (no usage, champion, case or activity problems)
-**Do:** Ask the rep what's behind the flag and get it logged in Salesforce, or clear the flag so the forecast stays accurate.
+### 🟢 Ember Care Partners: $41K
+**Why:** 94% of licenses in use · exec sponsor sync 7 days ago · champion Liam Duarte still engaged · quote out · expanding +26% ($51.5K)
+**Do:** Lock in the expansion with an early signature.
 
 ---
 
 **Links**
-- Summit Ash: https://your-org.my.salesforce.com/006jV000003YAzxQAG
-- Meridian: https://your-org.my.salesforce.com/006jV000003YAzTQAW
-- Evergale: https://your-org.my.salesforce.com/006jV000003YAzYQAW
-- Orchard (Connectors): https://your-org.my.salesforce.com/006jV000003YAzqQAG
-- Ivory Gate: https://your-org.my.salesforce.com/006jV000003YB07QAG
-- Ember Software: https://your-org.my.salesforce.com/006jV000003YAzLQAW
-- Brightpath: https://your-org.my.salesforce.com/006jV000003YAzPQAW
-- Moonridge: https://your-org.my.salesforce.com/006jV000003YAzwQAG
-- Ember Care: https://your-org.my.salesforce.com/006jV000003YAzbQAG
-- Foxglove: https://your-org.my.salesforce.com/006jV000003YAzNQAW
-
----
-
-*Note for you (not part of the brief):* Evergale's escalation (case #00001340) is labeled "[Simulated]", so it probably came from `simulate_change.py` and not from the regular demo load. That label is the evidence behind the "What changed" bullet, so check it before you send this to anyone. Also, the "since" date in the heading is today's date (2026-12-08), so the baseline it compares against may be wrong.
+- Moonridge: https://your-org.my.salesforce.com/006jV000003ZGqOQAW
+- Ember Software: https://your-org.my.salesforce.com/006jV000003ZGpnQAG
+- Meridian: https://your-org.my.salesforce.com/006jV000003ZGpvQAG
+- Brightpath: https://your-org.my.salesforce.com/006jV000003ZGprQAG
+- Foxglove: https://your-org.my.salesforce.com/006jV000003ZGppQAG
+- Evergale: https://your-org.my.salesforce.com/006jV000003ZGq0QAG
+- Summit Ash: https://your-org.my.salesforce.com/006jV000003ZGqPQAW
+- Ember Care: https://your-org.my.salesforce.com/006jV000003ZGq3QAG

@@ -318,6 +318,8 @@ def add_contact_roles(rng, accounts, contacts, opps, renewals):
 # which warning signs we plant in Salesforce and what the rep's Renewal_Status__c says:
 #
 #   healthy      rep: On Track            no warning signs
+#   strong       rep: On Track            no warning signs, plus clear strengths: high usage, a recent exec touch,
+#                                         quote out early, champion engaged, expanding
 #   downsell     rep: At Risk - Downsell  DOWNSELL + LOW_USAGE (+ maybe ESCALATIONS)
 #   delayed      rep: At Risk - Delayed   SLIPPING + CHAMPION_LEFT + GONE_QUIET
 #   hidden       rep: On Track            2-3 account warning signs the rep isn't reflecting
@@ -328,10 +330,10 @@ def add_contact_roles(rng, accounts, contacts, opps, renewals):
 # ---------------------------------------------------------------------------
 SIGNAL_POINTS = {"PAST_DUE": 30, "SLIPPING": 20, "DOWNSELL": 20, "LOW_USAGE": 20,
                  "CHAMPION_LEFT": 15, "ESCALATIONS": 15, "GONE_QUIET": 10, "STALLED": 10}
-SCENARIO_W = [("healthy", 45), ("watch", 10), ("downsell", 12), ("delayed", 10), ("hidden", 13), ("false_alarm", 10)]
+SCENARIO_W = [("healthy", 33), ("strong", 12), ("watch", 10), ("downsell", 12), ("delayed", 10), ("hidden", 13), ("false_alarm", 10)]
 # Renewals due this quarter or next (or past due) cycle through every scenario, so both quarters show each case.
-IN_SCOPE_CYCLE = ["delayed", "hidden", "healthy", "downsell", "false_alarm", "watch", "hidden", "healthy"]
-REP_STATUS = {"healthy": "On Track", "hidden": "On Track", "watch": "On Track", "downsell": "At Risk - Downsell",
+IN_SCOPE_CYCLE = ["delayed", "strong", "hidden", "healthy", "downsell", "false_alarm", "watch", "hidden", "strong"]
+REP_STATUS = {"healthy": "On Track", "strong": "On Track", "hidden": "On Track", "watch": "On Track", "downsell": "At Risk - Downsell",
               "delayed": "At Risk - Delayed", "false_alarm": "At Risk - Delayed"}
 ESCALATION_SUBJECTS = ["Sync failures blocking forecast roll-up", "SSO outage for sales team",
                        "Data export missing opportunities", "Dashboard performance degraded",
@@ -339,7 +341,31 @@ ESCALATION_SUBJECTS = ["Sync failures blocking forecast roll-up", "SSO outage fo
 ROUTINE_SUBJECTS = ["How to add a user", "Report filter question", "Request for training session",
                     "Change billing contact", "Feature request: custom fields"]
 TASK_SUBJECTS = ["QBR", "Check-in call", "Sent product update", "Adoption review", "Exec sponsor sync",
-                 "Renewal planning call", "Training session"]
+                 "Renewal planning call", "Training session", "Roadmap preview", "Admin office hours",
+                 "Success plan review", "Usage report sent"]
+STRONG_TOUCHES = ["Exec sponsor sync", "QBR", "Success plan review", "Roadmap preview"]
+# What the rep wrote on the renewal (Description, NextStep), varied by scenario
+REP_NOTES = {
+    "healthy": [("Standard renewal", "Renewal kickoff at 90 days"),
+                ("Steady usage; no changes expected", "Confirm renewal contact"),
+                ("Customer happy with support; renewing as is", "Send renewal quote")],
+    "strong": [("Adding seats for a new sales team", "Send order form for expansion"),
+               ("Champion asked to renew early and add Analytics Suite", "Countersign renewal with add-on"),
+               ("Exec sponsor confirmed budget in QBR", "Collect signature"),
+               ("Rolling out to EMEA team; asked for more licenses", "Send multi-year option")],
+    "watch": [("Standard renewal", "Renewal kickoff at 90 days"),
+              ("Usage review planned", "Schedule adoption review")],
+    "hidden": [("Standard renewal", "Send renewal quote"), ("No concerns raised", "Renewal kickoff at 90 days"),
+               ("Expect flat renewal", "Confirm renewal contact")],
+    "downsell": [("Customer requested 30% seat reduction", "Exec QBR to defend seat count"),
+                 ("Budget cuts; asking for fewer seats", "Propose right-sized package"),
+                 ("Evaluating cheaper competitor for part of the footprint", "Exec QBR to defend seat count")],
+    "delayed": [("Procurement slow; renewal paperwork not started", "Secure short-term extension"),
+                ("New CFO reviewing all vendor contracts", "Secure short-term extension"),
+                ("Legal reviewing new data terms", "Get redlines back from customer legal")],
+    "false_alarm": [("Rep worried about timing; customer has not confirmed", "Confirm signature date"),
+                    ("Customer slow to reply to renewal email", "Confirm signature date")],
+}
 
 
 def quarter_bounds(d):
@@ -380,7 +406,7 @@ def plant_risk(rng, today, accounts, contacts, renewals):
         elif sc == "hidden":
             sig = rng.choice([{"ESCALATIONS", "LOW_USAGE", "GONE_QUIET"}, {"CHAMPION_LEFT", "ESCALATIONS", "GONE_QUIET"}])
         elif sc == "watch":
-            sig = rng.choice([{"LOW_USAGE"}, {"ESCALATIONS", "GONE_QUIET"}])
+            sig = rng.choice([{"LOW_USAGE"}, {"ESCALATIONS", "GONE_QUIET"}, {"CHAMPION_LEFT"}, {"GONE_QUIET", "ESCALATIONS"}])
         a["_acc_signals"] = sig
 
     # 3. Fill in the open renewals (rep status, amount, close date, stage) per scenario
@@ -389,18 +415,13 @@ def plant_risk(rng, today, accounts, contacts, renewals):
         for r in rens:
             due, prior = r["_due"], r["_prior"]
             days_out = (due - today).days
+            desc, nxt = rng.choice(REP_NOTES[sc])
             if sc == "downsell":
                 amt = round_amt(prior * rng.uniform(0.5, 0.8))
-                desc = rng.choice(["Customer requested 30% seat reduction", "Budget cuts; asking for fewer seats",
-                                   "Evaluating cheaper competitor for part of the footprint"])
-                nxt = "Exec QBR to defend seat count"
+            elif sc == "strong":
+                amt = round_amt(prior * rng.uniform(1.10, 1.30))  # expanding
             else:
-                amt = round_amt(prior * rng.uniform(1.0, 1.08))
-                desc = {"delayed": "Procurement slow; renewal paperwork not started",
-                        "false_alarm": "Rep worried about timing; customer has not confirmed",
-                        }.get(sc, "Standard renewal")
-                nxt = "Secure short-term extension" if sc == "delayed" else (
-                    "Send renewal quote" if days_out < 60 else "Renewal kickoff at 90 days")
+                amt = round_amt(prior * rng.uniform(1.0, 1.04))  # flat to a small uplift
             if sc == "delayed":
                 close = due + dt.timedelta(days=rng.randint(30, 90))   # rep pushed it past the renewal date
             elif due >= today:
@@ -413,6 +434,8 @@ def plant_risk(rng, today, accounts, contacts, renewals):
                 stage = "Value Review"  # pushed back while terms are reworked
             if sc == "hidden" and 0 <= days_out <= 60 and rng.random() < 0.5:
                 stage = "Value Review"  # quietly stuck
+            if sc == "strong" and stage in EARLY_RENEWAL_STAGES:
+                stage = "Renewal Quote"  # quote out early
             r.update({"StageName": stage, "CloseDate": close.isoformat(), "Amount": amt,
                       "Renewal_Status__c": REP_STATUS[sc], "Description": desc, "NextStep": nxt})
 
@@ -425,9 +448,9 @@ def plant_risk(rng, today, accounts, contacts, renewals):
     for a in accounts:
         acc_id, sig = a["Demo_External_Id__c"], a["_acc_signals"]
         is_customer = a["Type"] == "Customer - Direct"
-        # License utilization (customers only)
-        a["License_Utilization__c"] = (rng.randint(22, 44) if "LOW_USAGE" in sig
-                                       else rng.randint(60, 96) if is_customer else "")
+        # License utilization over the last 30, 90 and 180 days (customers only). Only 30 days is scored;
+        # the longer windows give each account a believable trend.
+        set_usage(rng, a, sig, is_customer)
         # Champion: the contact whose title maps to the Champion role (else the first contact)
         cons = con_by_acc.get(acc_id, [])
         champ = next((c for c in cons if c["_role"] == "Champion"), cons[0] if cons else None)
@@ -452,11 +475,14 @@ def plant_risk(rng, today, accounts, contacts, renewals):
                 n_case += 1
                 cases.append(case_row(n_case, acc_id, rng.choice(ESCALATION_SUBJECTS), "High",
                                       rng.choice(["New", "Working", "Escalated"])))
-        # Activity: completed touches; newest within 25 days, or 35-120 days ago if GONE_QUIET
-        newest = rng.randint(35, 120) if "GONE_QUIET" in sig else rng.randint(2, 25)
+        # Activity: completed touches; newest within 25 days (strong: an exec touch within 7), or 35-120 if GONE_QUIET
+        strong = a.get("_scenario") == "strong"
+        newest = rng.randint(35, 120) if "GONE_QUIET" in sig else rng.randint(1, 7) if strong else rng.randint(2, 25)
+        a["_newest_touch"] = newest
         for k in range(rng.randint(3, 7)):
             ago = newest if k == 0 else rng.randint(newest + 3, 180)
-            tasks.append({"_acc": acc_id, "Subject": rng.choice(TASK_SUBJECTS), "Status": "Completed",
+            subject = rng.choice(STRONG_TOUCHES if strong and k == 0 else TASK_SUBJECTS)
+            tasks.append({"_acc": acc_id, "Subject": subject, "Status": "Completed",
                           "Priority": "Normal", "ActivityDate": (today - dt.timedelta(days=ago)).isoformat(),
                           "Data_Source__c": TAG})
         if rng.random() < 0.5:  # noise: a scheduled (not completed) future task doesn't count as activity
@@ -480,6 +506,16 @@ def plant_risk(rng, today, accounts, contacts, renewals):
             if (due - today).days <= 60 and r["StageName"] in EARLY_RENEWAL_STAGES:
                 sig.add("STALLED")
             score = sum(SIGNAL_POINTS[s] for s in sig)
+            # Strengths (docs/risk-rubric.md): positive evidence, never scored
+            util = a.get("License_Utilization_30d__c")
+            champ = next((c for c in con_by_acc.get(acc_id, []) if c.get("_is_champ")), None)
+            strengths = {name for name, yes in [
+                ("HIGH_USAGE", util != "" and util is not None and util >= 80),
+                ("RECENT_TOUCH", a.get("_newest_touch") is not None and a["_newest_touch"] <= 14),
+                ("CHAMPION_ENGAGED", champ is not None and champ["Left_Company__c"] == "false"),
+                ("QUOTE_OUT", r["StageName"] in ("Renewal Quote", "Negotiation")),
+                ("EXPANDING", r["Amount"] >= 1.05 * r["_prior"]),
+            ] if yes}
             key.append({
                 "renewal_id": r["Demo_External_Id__c"], "account": a["Name"], "segment": a["Segment__c"],
                 "rep": a["Demo_Rep__c"],
@@ -489,9 +525,50 @@ def plant_risk(rng, today, accounts, contacts, renewals):
                 "prior_arr": r["_prior"], "amount": r["Amount"],
                 "signals": ";".join(sorted(sig, key=lambda s: -SIGNAL_POINTS[s])), "score": score,
                 "band": "At Risk" if score >= 40 else "Watch" if score >= 20 else "Healthy",
+                "strengths": ";".join(sorted(strengths)),
             })
     key.sort(key=lambda k: (k["renewal_date"], k["renewal_id"]))
+    # On Track examples per quarter: no warning signs, rep agrees, 3+ strengths; top 2 by prior ARR
+    for col in ("in_scope_this_quarter", "in_scope_next_quarter"):
+        ok = [k for k in key if k[col] == "yes" and k["score"] == 0 and k["rep_status"] == "On Track"
+              and len(k["strengths"].split(";")) >= 3 and k["strengths"]]
+        picks = {k["renewal_id"] for k in sorted(ok, key=lambda k: (-k["prior_arr"], k["renewal_date"]))[:2]}
+        for k in key:
+            k[col.replace("in_scope", "on_track_pick")] = "yes" if k["renewal_id"] in picks else "no"
     return cases, tasks, key
+
+
+def set_usage(rng, a, sig, is_customer):
+    """30-day usage decides the score. The trend behind it varies:
+       LOW_USAGE  falling from healthy levels (most), or low all along
+       strong     high and rising
+       others     steady, plus decoys: a dip that's still 50%+ now, or a recovery from a low 180-day average"""
+    clamp = lambda x: max(5, min(99, x))
+    if not is_customer:
+        u30 = u90 = u180 = ""
+    elif "LOW_USAGE" in sig:
+        u30 = rng.randint(22, 44)
+        if rng.random() < 0.7:  # falling
+            u90 = clamp(u30 + rng.randint(10, 20))
+            u180 = clamp(u90 + rng.randint(8, 18))
+        else:                   # low all along
+            u90, u180 = clamp(u30 + rng.randint(-4, 5)), clamp(u30 + rng.randint(-4, 6))
+    elif a.get("_scenario") == "strong":
+        u30 = rng.randint(85, 98)
+        u90 = clamp(u30 - rng.randint(2, 8))
+        u180 = clamp(u90 - rng.randint(3, 10))
+    else:
+        x = rng.random()
+        if x < 0.15:    # decoy: dipping, but still 50%+ over 30 days, so no LOW_USAGE
+            u30 = rng.randint(52, 62)
+            u90, u180 = clamp(u30 + rng.randint(8, 14)), clamp(u30 + rng.randint(16, 26))
+        elif x < 0.25:  # decoy: recovered after a slow rollout; the low 180-day average doesn't count
+            u30 = rng.randint(62, 80)
+            u90, u180 = clamp(u30 - rng.randint(8, 15)), rng.randint(30, 45)
+        else:           # steady
+            u30 = rng.randint(55, 96)
+            u90, u180 = clamp(u30 + rng.randint(-5, 5)), clamp(u30 + rng.randint(-8, 8))
+    a["License_Utilization_30d__c"], a["License_Utilization_90d__c"], a["License_Utilization_180d__c"] = u30, u90, u180
 
 
 def case_row(n, acc_id, subject, priority, status):

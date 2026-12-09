@@ -43,6 +43,8 @@ def get_renewal_risk(period: str = "this_quarter", segment: str | None = None, a
     Returns a summary (counts and prior ARR by band) and each renewal with its score, band
     (At Risk >= 40, Watch 20-39, Healthy < 20), the warning signs that fired with details,
     the rep's own status, and any disagreement between the rep and the evidence. Sorted by risk.
+    Each renewal also lists its strengths (positive evidence, never scored), and `on_track` names
+    up to 2 On Track examples to show, picked by code.
     """
     return risk.assess_renewals(sf, period=period, as_of=_date(as_of), segment=segment, demo_only=DEMO_ONLY)
 
@@ -56,7 +58,7 @@ def get_renewal_detail(renewal: str, as_of: str | None = None) -> dict:
         as_of: optional YYYY-MM-DD (defaults to today).
 
     Returns the score and signals plus the underlying records: open cases, recent activity,
-    contacts (champion / left company), license utilization, and the rep's notes and next step.
+    contacts (champion / left company), license utilization (last 30, 90 and 180 days), and the rep's notes and next step.
     """
     return risk.renewal_detail(sf, renewal, as_of=_date(as_of), demo_only=DEMO_ONLY)
 

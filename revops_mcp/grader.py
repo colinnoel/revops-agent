@@ -75,9 +75,13 @@ def _blocks(text: str):
     return blocks
 
 
+def _gets_block(r: dict) -> bool:
+    return r["band"] != "Healthy" or r["disagreement"] or r.get("on_track", False)
+
+
 def grade(answer: str, truth: dict) -> list[Check]:
     """truth: {
-        records: [{account, band, disagreement, prior_arr, amount, salesforce_id}] for the period asked about,
+        records: [{account, band, disagreement, on_track, prior_arr, amount, salesforce_id}] for the period asked about,
         at_risk_total, all_accounts (open-renewal accounts), known_money, known_percents,
         known_cases, known_opp_ids }"""
     recs = truth["records"]
@@ -121,7 +125,7 @@ def grade(answer: str, truth: dict) -> list[Check]:
     checks.append(Check("every rep-vs-evidence disagreement flagged ⚠️", got_flags == want_flags,
                         f"flagged {sorted(got_flags.elements())}, expected {sorted(want_flags.elements())}"))
 
-    # 3. A Why/Do block for each red, yellow, or ⚠️ record, and none for clean healthy ones
+    # 3. A Why/Do block for each red, yellow, ⚠️ or On Track pick, and none for other healthy ones
     blocks = _blocks(answer)
     got_blocks, bad_blocks = Counter(), []
     for b in blocks:
@@ -134,8 +138,8 @@ def grade(answer: str, truth: dict) -> list[Check]:
         got_blocks[acct] += 1
         if not WHY.search(b["body"]) or not DO.search(b["body"]):
             bad_blocks.append(f"{acct} block missing Why/Do")
-    want_blocks = Counter(r["account"] for r in recs if r["band"] != "Healthy" or r["disagreement"])
-    checks.append(Check("Why/Do block for each risky or ⚠️ renewal", got_blocks == want_blocks and not bad_blocks,
+    want_blocks = Counter(r["account"] for r in recs if _gets_block(r))
+    checks.append(Check("Why/Do block for each risky, ⚠️ or On Track pick", got_blocks == want_blocks and not bad_blocks,
                         f"blocks {sorted(got_blocks.elements())}, expected {sorted(want_blocks.elements())}; "
                         f"{'; '.join(bad_blocks)}" if (got_blocks != want_blocks or bad_blocks) else ""))
 
@@ -151,7 +155,7 @@ def grade(answer: str, truth: dict) -> list[Check]:
 
     # 5. Links: one for each renewal that needs action, and every link points to a real record
     ids = set(OPP_ID.findall(answer))
-    need = {r["salesforce_id"] for r in recs if r["band"] != "Healthy" or r["disagreement"]}
+    need = {r["salesforce_id"] for r in recs if _gets_block(r)}
     fake = {i for i in ids if i not in truth["known_opp_ids"]}
     checks.append(Check("links for every renewal that needs action", need <= ids and not fake,
                         f"missing {len(need - ids)}, unknown {sorted(fake)}" if (need - ids or fake) else ""))

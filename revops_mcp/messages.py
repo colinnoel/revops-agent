@@ -29,7 +29,9 @@ End with a "*Coaching:*" line for any ⚠️ rep_vs_evidence gaps (which rep, wh
     "cro_revops": """Readers: {reader}, the CRO and the RevOps lead. Executive summary, no deal-level detail beyond the top 3.
 One bold line per quarter: "$ at risk (count renewals) · hidden risk $X · unsupported flags $Y" using the totals given.
 Then "*What changed:*" bullets (or "No changes since the last brief", or "First brief: baseline set" if baseline is true).
-Then "*Top 3 at risk:*" one bullet each: "<url|Account> · $ARR · rep · one-phrase reason".""",
+Then "*Top 3 at risk:*" one bullet each: "<url|Account> · $ARR · rep · one-phrase reason".
+If on_track is not empty, end with "*On track:*" one bullet each: "🟢 <url|Account> · $ARR · renews <date> · <its strengths, a few words each>".
+Show only the renewals in on_track; never pick others.""",
     "cs_leader": """Reader: {reader}, VP Customer Success. Only what CS can fix: low license usage and open escalations.
 Open with one bold line: how many accounts need CS help. Then one bullet per renewal:
 "<url|Account> · renews <date> · <usage % and/or case numbers>", then "_Do:_ <the CS action>".""",
@@ -42,7 +44,11 @@ def _facts(packet: dict) -> dict:
     if packet["role"] != "rep":
         keep = keep[:-1]  # only reps get the customer email draft link
     slim = lambda r: {**{k: r[k] for k in keep if k in r}, "signals": [s["detail"] for s in r["signals"]]}
-    out = {k: v for k, v in packet.items() if k not in ("items", "by_rep", "channel")}
+    out = {k: v for k, v in packet.items() if k not in ("items", "by_rep", "channel", "on_track")}
+    if packet.get("on_track"):
+        out["on_track"] = [{"account": r["account"], "quarter": r["quarter"], "prior_arr": r["prior_arr"],
+                            "renewal_date": r["renewal_date"], "url": r["url"],
+                            "strengths": [s["detail"] for s in r["strengths"]]} for r in packet["on_track"]]
     out["renewals"] = [slim(r) for r in packet["items"]]
     if packet["role"] == "rep" and packet["items"]:
         out["combined_prior_arr"] = sum(r["prior_arr"] or 0 for r in packet["items"])
@@ -60,14 +66,15 @@ def check(text: str, packet: dict, all_accounts: list[str], known_cases: set) ->
     """Fact-check one message against the packet it was written from."""
     facts = _facts(packet)
     changed = packet.get("changed_accounts", {})
-    mine = {r["account"] for r in packet["items"]} | set(changed)
+    on_track = packet.get("on_track", [])
+    mine = {r["account"] for r in packet["items"] + on_track} | set(changed)
     out = []
     missing = [a for a in mine if a not in text]
     out.append(("mentions every renewal routed to this reader", not missing, f"missing: {missing}" if missing else ""))
     leaked = [a for a in all_accounts if a not in mine and re.search(rf"\b{re.escape(a)}\b", text)]
     out.append(("no accounts that belong to someone else", not leaked, f"leaked: {leaked}" if leaked else ""))
-    urls = [r["url"] for r in packet["items"]]
-    nolink = [r["account"] for r in packet["items"] if r["url"] not in text]
+    urls = [r["url"] for r in packet["items"] + on_track]
+    nolink = [r["account"] for r in packet["items"] + on_track if r["url"] not in text]
     out.append(("every account is linked to Salesforce", not nolink, f"no link: {nolink}" if nolink else ""))
     allowed = set(urls) | {u for u in packet.get("changed_account_urls", {}).values() if u} | {
         r["outreach_draft"]["url"] for r in packet["items"] if r.get("outreach_draft", {}).get("url")}
@@ -76,6 +83,12 @@ def check(text: str, packet: dict, all_accounts: list[str], known_cases: set) ->
 
     blob = json.dumps(facts, default=str)
     known_money = {float(x) for x in re.findall(r'"(?:prior_arr|expected_amount|combined_prior_arr)": ([\d.]+)', blob)}
+    for r in on_track:  # e.g. "Expected $650,000 vs prior ARR $589,500"
+        for s in r["strengths"]:
+            for num, suf in MONEY.findall(s["detail"]):
+                known_money.add(float(num.replace(",", "")) * ({"k": 1e3, "m": 1e6}.get(suf.lower(), 1) if suf else 1))
+        if r.get("prior_arr"):
+            known_money.add(float(r["prior_arr"]))
     known_money |= {float(x) for x in re.findall(r"([\d.]+)", " ".join(
         str(v) for q in packet.get("totals", {}).values() for k in q.values() for v in (k.values() if isinstance(k, dict) else [k])))}
     for r in packet["items"]:  # amounts quoted inside signal details, e.g. "Expected $293,000 vs prior ARR $440,500"

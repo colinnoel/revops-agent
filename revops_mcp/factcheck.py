@@ -25,9 +25,9 @@ def known_facts(sf: Salesforce, all_open: dict, period_result: dict) -> dict:
         money.add(sum(r["expected_amount"] or 0 for r in period_rows if r["band"] == band))
     money |= {sum(r["prior_arr"] or 0 for r in period_rows), sum(r["expected_amount"] or 0 for r in period_rows)}
     if acc_ids:
-        pcts |= {a["License_Utilization__c"] for a in sf.query(
-            f"SELECT License_Utilization__c FROM Account WHERE Id IN {soql_ids(acc_ids)} "
-            "AND License_Utilization__c != null")}
+        for a in sf.query(f"SELECT License_Utilization_30d__c, License_Utilization_90d__c, License_Utilization_180d__c "
+                          f"FROM Account WHERE Id IN {soql_ids(acc_ids)}"):
+            pcts |= {v for k, v in a.items() if k.startswith("License_Utilization") and v is not None}
         cases = {c["CaseNumber"] for c in sf.query(f"SELECT CaseNumber FROM Case WHERE AccountId IN {soql_ids(acc_ids)}")}
         ids = {o["Id"] for o in sf.query(f"SELECT Id FROM Opportunity WHERE AccountId IN {soql_ids(acc_ids)}")}
     else:
@@ -43,6 +43,7 @@ def truth_from_tools(sf: Salesforce, all_open: dict, period_result: dict) -> dic
     """Truth for grading a live answer about one period: risk levels as the tools scored them."""
     records = [{
         "account": r["account"], "band": r["band"], "disagreement": bool(r["rep_vs_evidence"]),
+        "on_track": r["on_track_pick"],
         "prior_arr": r["prior_arr"] or 0, "amount": r["expected_amount"] or 0, "salesforce_id": r["salesforce_id"],
     } for r in period_result["renewals"]]
     return {"records": records, "at_risk_total": period_result["summary"]["at_risk"]["prior_arr"],

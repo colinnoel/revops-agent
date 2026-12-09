@@ -76,3 +76,52 @@ def test_champion_left_says_whether_the_renewal_still_has_one():
     covered = score_renewal(opp(), {**HEALTHY_CTX, **left, "active_champions": [{"Name": "B", "Title": "VP"}]}, AS_OF)[0].detail
     assert "Ava Underwood" in alone and "no other Champion on this renewal" in alone
     assert "no other Champion" not in covered
+
+
+# ---- Strengths and On Track picks ----
+from risk import find_strengths, on_track_picks  # noqa: E402
+
+CHAMP = {"Name": "Maya Chen", "Title": "Director of Revenue Operations"}
+
+
+def strengths(o, ctx=None):
+    return {s.code for s in find_strengths(o, {**HEALTHY_CTX, **(ctx or {})}, AS_OF)}
+
+
+def test_strengths_thresholds():
+    assert strengths(opp(StageName="Value Review"), {"utilization": 79}) == {"RECENT_TOUCH"}
+    assert "HIGH_USAGE" in strengths(opp(), {"utilization": 80})
+    assert "RECENT_TOUCH" in strengths(opp(), {"last_activity": AS_OF - dt.timedelta(days=14)})
+    assert "RECENT_TOUCH" not in strengths(opp(), {"last_activity": AS_OF - dt.timedelta(days=15)})
+    assert "EXPANDING" in strengths(opp(Amount=105_000))
+    assert "EXPANDING" not in strengths(opp(Amount=104_999))
+    assert "QUOTE_OUT" in strengths(opp(StageName="Negotiation"))
+
+
+def test_champion_engaged_needs_an_active_champion_and_none_gone():
+    assert "CHAMPION_ENGAGED" in strengths(opp(), {"active_champions": [CHAMP]})
+    assert "CHAMPION_ENGAGED" not in strengths(opp(), {"active_champions": [CHAMP], "champions_left": [CHAMP]})
+    assert "CHAMPION_ENGAGED" not in strengths(opp())
+
+
+def test_strengths_never_change_the_score():
+    o = opp(Amount=130_000)
+    assert score_renewal(o, {**HEALTHY_CTX, "utilization": 95}, AS_OF) == []
+
+
+def test_on_track_picks():
+    def row(account, arr, score=0, status="On Track", n=3):
+        return {"account": account, "prior_arr": arr, "score": score, "rep_status": status,
+                "renewal_date": "2026-12-20", "strengths": [{"code": f"S{i}"} for i in range(n)]}
+    rows = [row("Big", 500_000), row("Mid", 100_000), row("Small", 10_000), row("Watchy", 900_000, score=20),
+            row("Rep unsure", 800_000, status="At Risk - Delayed"), row("Thin", 700_000, n=2)]
+    assert [r["account"] for r in on_track_picks(rows)] == ["Big", "Mid"]
+
+
+def test_usage_scores_on_30_days_and_shows_the_trend():
+    falling = {"utilization": 31, "usage_90d": 45, "usage_180d": 62}
+    [s] = score_renewal(opp(), {**HEALTHY_CTX, **falling}, AS_OF)
+    assert s.code == "LOW_USAGE"
+    assert s.detail == "Only 31% of licenses in use over the last 30 days (90 days: 45%, 180 days: 62%)"
+    # a low 180-day average doesn't count if the last 30 days are fine
+    assert codes(opp(), {"utilization": 70, "usage_90d": 40, "usage_180d": 30}) == set()

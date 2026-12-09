@@ -101,7 +101,7 @@ def test_missed_disagreement():
 
 def test_missing_block():
     bad = GOOD.replace("### 🟡 Evergale Networks: $54K\n**Why:** low usage (under 50%)\n**Do:** Run an adoption review.\n", "")
-    assert "Why/Do block for each risky or ⚠️ renewal" in failed(bad)
+    assert "Why/Do block for each risky, ⚠️ or On Track pick" in failed(bad)
 
 
 def test_fake_numbers_case_and_percent():
@@ -117,4 +117,26 @@ def test_missing_or_fake_link():
 
 def test_why_do_labels():
     assert failed(GOOD.replace("**Why:** no warning signs fired", "**Why the score is 0:** no warning signs fired")) == set()
-    assert "Why/Do block for each risky or ⚠️ renewal" in failed(GOOD.replace("**Do:** Ask the rep.", "Ask the rep."))
+    assert "Why/Do block for each risky, ⚠️ or On Track pick" in failed(GOOD.replace("**Do:** Ask the rep.", "Ask the rep."))
+
+
+def _with_pick():
+    truth = {**TRUTH, "records": [dict(r, on_track=r["account"] == "Northpass Consulting") for r in TRUTH["records"]]}
+    block = ("### 🟢 Northpass Consulting: $50.5K\n**Why:** 92% of licenses in use · QBR 3 days ago\n"
+             "**Do:** Collect the signature early.\n\n---\n\n**Links**")
+    links = f"- Moonridge: {U}006AAAAAAAAAAAAAA4\n- Northpass: {U}006AAAAAAAAAAAAAA5\n"
+    good = GOOD.replace("---\n\n**Links**", block).replace(f"- Moonridge: {U}006AAAAAAAAAAAAAA4\n", links)
+    return truth, good
+
+
+def test_on_track_pick_needs_a_block_and_link():
+    truth, good = _with_pick()
+    truth["known_percents"] = truth["known_percents"] | {92}
+    assert {c.name for c in grade(good, truth) if not c.passed} == set()
+    # the old answer, with no On Track block, now fails
+    assert "Why/Do block for each risky, ⚠️ or On Track pick" in {c.name for c in grade(GOOD, truth) if not c.passed}
+
+
+def test_on_track_block_for_a_non_pick_is_caught():
+    _, good = _with_pick()
+    assert "Why/Do block for each risky, ⚠️ or On Track pick" in failed(good.replace("92%", "41%"))

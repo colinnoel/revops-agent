@@ -21,15 +21,20 @@ Use this layout every time:
    - Heading: `### 🔴 Account: $ARR` (show `$prior → $expected` for downsells).
    - `**Why:**` signals in a few words each, separated by `·`.
    - `**Do:**` one or two short sentences with the next action.
-   - Skip healthy records that have no disagreement.
-4. `---`, then **Links** (Cmd+double-click): one bare URL per record, labeled with a short account name. Apple Terminal can't render Markdown hyperlinks.
+   - Skip healthy records that have no disagreement, except the tool's `on_track` picks (next step).
+4. One block (`### 🟢 Account: $ARR`) for each renewal in the tool's `on_track` list (at most 2), after the risk blocks:
+   - `**Why:**` its strengths in a few words each, separated by `·` (e.g. 92% of licenses in use · QBR 3 days ago · quote out · expanding +18%).
+   - `**Do:**` one short step to close it cleanly or grow it (e.g. collect the signature early, ask for a reference).
+   - No `on_track` list, no block. Never pick On Track examples yourself.
+5. `---`, then **Links** (Cmd+double-click): one bare URL per record that has a block, labeled with a short account name. Apple Terminal can't render Markdown hyperlinks.
 
 ## Salesforce
 - Org alias: `revops-demo` (the default org). Use the `sf` CLI for queries and loads.
 - Demo data is tagged `Data_Source__c = 'Demo Data'` and has an upsert key in `Demo_External_Id__c`. Filter on the tag when the analysis should cover demo data only.
 - Opportunity record types: **New Sale** (Discovery → Evaluation → Proposal → Negotiation) and **Renewal** (Renewal Planning → Value Review → Renewal Quote → Negotiation), each with its own layout; both close as Closed Won / Closed Lost.
 - Renewal model: Opportunity `Type = 'Renewal'` (Renewal record type), with `Renewal_Status__c` (On Track, At Risk - Downsell, At Risk - Delayed, Renewed, Renewed - Downsell, Churned), `Original_Opportunity__c`, `Prior_ARR__c`, `Contract_Start_Date__c` and `Contract_End_Date__c`. Account `Segment__c`.
-- Risk signals: Account `License_Utilization__c`, the **Champion** contact role (on the renewal or its original deal) plus Contact `Left_Company__c`, open High-priority Cases, and completed Tasks. Scoring rules are in `docs/risk-rubric.md`, and the v1 plan is in `docs/plan-v1.md`.
+- Strengths (shown, never scored): 80%+ usage, a completed touch in the last 14 days, the champion still on the renewal, the quote out, expanding 5%+. They decide the On Track examples. See `docs/risk-rubric.md`.
+- Risk signals: Account license utilization over the last 30, 90 and 180 days (`License_Utilization_30d__c`, `_90d__c`, `_180d__c`; only 30 days is scored, the others show the trend), the **Champion** contact role (on the renewal or its original deal) plus Contact `Left_Company__c`, open High-priority Cases, and completed Tasks. Scoring rules are in `docs/risk-rubric.md`, and the v1 plan is in `docs/plan-v1.md`.
 - State/Country picklists are on, so write addresses with `BillingCountryCode` and `BillingStateCode`.
 - Metadata lives in `force-app/`. Deploy with `sf project deploy start --source-dir force-app`. Field access comes from the `RevOps_Demo_Data` permission set.
 

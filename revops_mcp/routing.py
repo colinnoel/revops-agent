@@ -2,7 +2,8 @@
 
   Rep          their own renewals that need action (At Risk, Watch, or a rep-vs-data gap ⚠️)
   Manager      the same, for every rep on their team, grouped by rep
-  CRO + RevOps totals per quarter, hidden-risk $, what changed, and the top 3 at-risk renewals
+  CRO + RevOps totals per quarter, hidden-risk $, what changed, the top 3 at-risk renewals,
+               and the On Track examples (code picks them in risk.on_track_picks)
   CS leader    only what CS can fix: renewals with low usage or open escalations
 
 Reps and managers come from config/team.json in the demo, or from the record owner and the
@@ -73,6 +74,7 @@ def route(results: dict, changes: dict, team: dict) -> list[dict]:
         "new_at_risk_arr": changes.get("new_at_risk_arr", 0),
         "baseline": changes.get("baseline", False),
         "items": sorted(at_risk, key=lambda r: -(r["prior_arr"] or 0))[:3],
+        "on_track": [dict(r, quarter=QUARTERS[q]) for q in QUARTERS for r in results[q].get("on_track", [])],
     })
 
     cs = []

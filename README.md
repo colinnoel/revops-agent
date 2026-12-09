@@ -100,7 +100,9 @@ Each open renewal starts at 0. Each warning sign adds points: **40+ is At Risk, 
 | Past due, still open | 30 | | Champion left | 15 |
 | Close date after renewal date | 20 | | Open High-priority case | 15 |
 | Downsell of 10% or more | 20 | | No activity in 30 days | 10 |
-| Under 50% license use | 20 | | Stalled in an early stage | 10 |
+| Under 50% license use (last 30 days) | 20 | | Stalled in an early stage | 10 |
+
+**Strengths** work the other way: high license use (80%+), a touch in the last 14 days, the champion still on the deal, the quote out, and expansion of 5% or more. They never change the score. They show *why* a renewal is on track, so each quarter can show up to two clean On Track examples (no warning signs, the rep agrees, and at least 3 strengths), picked by code.
 
 Full definitions: [docs/risk-rubric.md](docs/risk-rubric.md)
 
@@ -114,16 +116,16 @@ This runs against a real Salesforce Developer org, seeded to look like a B2B Saa
 - **Two opportunity record types**, each with its own stages and page layout:
   - **New Sale** (120): Discovery, Evaluation, Proposal, Negotiation
   - **Renewal** (52, one for every closed-won deal): Renewal Planning, Value Review, Renewal Quote, Negotiation
-- **393 contact roles** showing who was on each deal. The Champion on the original sale is the person to watch: when they leave, the renewal is left with only the customer's admin.
-- **118 support cases** and **151 activities**, plus a fictional sales team (4 reps, 2 managers, a CRO, and a CS leader) to route to
+- **397 contact roles** showing who was on each deal. The Champion on the original sale is the person to watch: when they leave, the renewal is left with only the customer's admin.
+- **93 support cases** and **165 activities**, plus a fictional sales team (4 reps, 2 managers, a CRO, and a CS leader) to route to
 
-The data isn't just random. Each account is given a scenario (healthy, watch, downsell, delayed, hidden risk, or false alarm), and the matching evidence is planted in Salesforce. That includes decoys the agent should ignore, like closed escalations and non-champions who left.
+The data isn't just random. Each account is given a scenario (healthy, strong, watch, downsell, delayed, hidden risk, or false alarm), and the matching evidence is planted in Salesforce. That includes decoys the agent should ignore, like closed escalations and non-champions who left.
 
 The generator also writes an **answer key**, so accuracy is tested, not assumed:
 
-- **46 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly, and prove each check catches the mistake it's meant to catch.
-- **An answer eval** asks Claude the actual business question several times and grades each written answer in plain code. It checks the right deals at the right risk level, every rep vs. data gap flagged, and no made-up numbers, accounts, or case numbers. **Latest: 6/6 passed.**
-- **A delivery eval** runs the full v2 delivery three times and grades everything the agent would send. **Latest: routing 9/9, Slack messages 24/24, customer emails 24/24.**
+- **57 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly (warning signs, strengths and On Track picks), and prove each check catches the mistake it's meant to catch.
+- **An answer eval** asks Claude the actual business question several times and grades each written answer in plain code. It checks the right deals at the right risk level, every rep vs. data gap flagged, and no made-up numbers, accounts, or case numbers. **Latest: 4/4 passed.**
+- **A delivery eval** runs the full v2 delivery several times and grades everything the agent would send. **Latest: routing 9/9, Slack messages 16/16, customer emails 14/14.**
 
 Every demo record is tagged `Data_Source__c = 'Demo Data'`, so the whole dataset can be wiped and reloaded with one command.
 

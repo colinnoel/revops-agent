@@ -61,6 +61,7 @@ def build_truth(sf, key, period, scope_col, as_of):
             "account": k["account"], "band": k["band"], "prior_arr": float(k["prior_arr"]),
             "amount": float(k["amount"]), "salesforce_id": tool[k["renewal_id"]]["salesforce_id"],
             "disagreement": (not rep_at_risk and k["band"] == "At Risk") or (rep_at_risk and k["band"] == "Healthy"),
+            "on_track": k[scope_col.replace("in_scope", "on_track_pick")] == "yes",
         })
     return {
         "records": records,
