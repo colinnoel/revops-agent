@@ -53,3 +53,6 @@ evals/results/
 
 # Generated briefs and change-tracking state (brief/run_brief.py)
 briefs/
+
+# Local, per-person settings (e.g. your Slack member ID)
+config/local.json

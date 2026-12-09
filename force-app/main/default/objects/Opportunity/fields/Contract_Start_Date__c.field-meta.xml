@@ -2,6 +2,7 @@
 <CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Contract_Start_Date__c</fullName>
     <label>Contract Start Date</label>
+    <inlineHelpText>When this contract term starts. On a renewal, this is the renewal date.</inlineHelpText>
     <type>Date</type>
     <required>false</required>
 </CustomField>

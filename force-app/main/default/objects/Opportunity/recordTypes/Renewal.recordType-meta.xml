@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RecordType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Renewal</fullName>
+    <active>true</active>
+    <businessProcess>Renewal_Process</businessProcess>
+    <compactLayoutAssignment>Renewal_Highlights</compactLayoutAssignment>
+    <description>Renewing an existing customer's contract.</description>
+    <label>Renewal</label>
+    <picklistValues>
+        <picklist>Renewal_Status__c</picklist>
+        <values>
+            <fullName>On Track</fullName>
+            <default>true</default>
+        </values>
+        <values>
+            <fullName>At Risk - Downsell</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>At Risk - Delayed</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Renewed</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Renewed - Downsell</fullName>
+            <default>false</default>
+        </values>
+        <values>
+            <fullName>Churned</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+    <picklistValues>
+        <picklist>Type</picklist>
+        <values>
+            <fullName>Renewal</fullName>
+            <default>true</default>
+        </values>
+    </picklistValues>
+</RecordType>

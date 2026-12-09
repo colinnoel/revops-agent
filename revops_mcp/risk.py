@@ -15,17 +15,17 @@ POINTS = {
     "SLIPPING": 20,       # renewal date still ahead, but close date is after it
     "DOWNSELL": 20,       # expected amount at least 10% below prior ARR
     "LOW_USAGE": 20,      # license utilization under 50%
-    "CHAMPION_LEFT": 15,  # the account's champion has left the company
+    "CHAMPION_LEFT": 15,  # a Champion contact role on this renewal or its original deal has left the company
     "ESCALATIONS": 15,    # at least one open High-priority case
     "GONE_QUIET": 10,     # no completed activity in the last 30 days
-    "STALLED": 10,        # due within 60 days and not yet at Proposal/Price Quote
+    "STALLED": 10,        # due within 60 days and still in an early renewal stage
 }
 AT_RISK, WATCH = 40, 20
 DOWNSELL_THRESHOLD = 0.9
 LOW_USAGE_PCT = 50
 QUIET_DAYS = 30
 STALLED_DAYS = 60
-STALLED_BEFORE_STAGE = "Proposal/Price Quote"
+EARLY_STAGES = ("Renewal Planning", "Value Review")  # before the renewal quote goes out
 DEMO_FILTER = "Data_Source__c = 'Demo Data'"
 
 
@@ -63,8 +63,8 @@ def fiscal_quarter(day: dt.date, fy_start_month: int, offset: int = 0) -> tuple[
 # ---------------------------------------------------------------------------
 # Scoring one renewal (pure function: no Salesforce calls, easy to test)
 # ---------------------------------------------------------------------------
-def score_renewal(opp: dict, ctx: dict, as_of: dt.date, stage_rank: dict) -> list[Signal]:
-    """opp: Opportunity record. ctx: account context (utilization, champions_left, escalations, last_activity)."""
+def score_renewal(opp: dict, ctx: dict, as_of: dt.date) -> list[Signal]:
+    """opp: Opportunity record. ctx: context for this renewal (utilization, champions_left, escalations, last_activity)."""
     sig = []
     renewal_date = dt.date.fromisoformat(opp["Contract_Start_Date__c"])
     close = dt.date.fromisoformat(opp["CloseDate"])
@@ -89,7 +89,9 @@ def score_renewal(opp: dict, ctx: dict, as_of: dt.date, stage_rank: dict) -> lis
 
     if ctx.get("champions_left"):
         who = "; ".join(f"{c['Name']} ({c.get('Title') or 'no title'})" for c in ctx["champions_left"])
-        sig.append(Signal("CHAMPION_LEFT", POINTS["CHAMPION_LEFT"], f"Champion left the company: {who}"))
+        sig.append(Signal("CHAMPION_LEFT", POINTS["CHAMPION_LEFT"],
+                          f"Champion left the company: {who}; no other Champion on this renewal"
+                          if not ctx.get("active_champions") else f"A champion left the company: {who}"))
 
     if ctx.get("escalations"):
         cases = ctx["escalations"]
@@ -104,7 +106,7 @@ def score_renewal(opp: dict, ctx: dict, as_of: dt.date, stage_rank: dict) -> lis
                           f"Last completed activity {last} ({(as_of - last).days} days ago)"))
 
     stage = opp["StageName"]
-    if days_to <= STALLED_DAYS and stage_rank.get(stage, 0) < stage_rank[STALLED_BEFORE_STAGE]:
+    if days_to <= STALLED_DAYS and stage in EARLY_STAGES:
         when = f"{days_to} days to renewal" if days_to >= 0 else f"{-days_to} days past renewal"
         sig.append(Signal("STALLED", POINTS["STALLED"], f"Still in '{stage}' with {when}"))
 
@@ -115,25 +117,18 @@ def score_renewal(opp: dict, ctx: dict, as_of: dt.date, stage_rank: dict) -> lis
 # Loading from Salesforce
 # ---------------------------------------------------------------------------
 RENEWAL_FIELDS = ("Id, Name, Demo_External_Id__c, AccountId, Account.Name, Account.Segment__c, "
-                  "Account.License_Utilization__c, Owner.Name, StageName, CloseDate, Amount, Prior_ARR__c, "
-                  "Contract_Start_Date__c, Renewal_Status__c, NextStep, Description, Original_Opportunity__r.Name")
-
-
-def _stage_rank(sf: Salesforce) -> dict:
-    rows = sf.query("SELECT MasterLabel, SortOrder FROM OpportunityStage WHERE IsActive = true")
-    return {r["MasterLabel"]: r["SortOrder"] for r in rows}
+                  "Account.License_Utilization__c, Account.Demo_Rep__c, Owner.Name, Owner.Manager.Name, StageName, CloseDate, Amount, Prior_ARR__c, "
+                  "Contract_Start_Date__c, Renewal_Status__c, NextStep, Description, Original_Opportunity__c, "
+                  "Original_Opportunity__r.Name")
 
 
 def _account_context(sf: Salesforce, opps: list[dict], as_of: dt.date) -> dict:
     acc_ids = sorted({o["AccountId"] for o in opps})
-    ctx = {a: {"champions_left": [], "escalations": [], "last_activity": None} for a in acc_ids}
+    ctx = {a: {"escalations": [], "last_activity": None} for a in acc_ids}
     for o in opps:
         ctx[o["AccountId"]]["utilization"] = o["Account"]["License_Utilization__c"]
     if not acc_ids:
         return ctx
-    for c in sf.query(f"SELECT AccountId, Name, Title FROM Contact WHERE Champion__c = true "
-                      f"AND Left_Company__c = true AND AccountId IN {soql_ids(acc_ids)}"):
-        ctx[c["AccountId"]]["champions_left"].append(c)
     for c in sf.query(f"SELECT AccountId, CaseNumber, Subject, Status FROM Case WHERE IsClosed = false "
                       f"AND Priority = 'High' AND AccountId IN {soql_ids(acc_ids)} ORDER BY CreatedDate"):
         ctx[c["AccountId"]]["escalations"].append(c)
@@ -145,6 +140,32 @@ def _account_context(sf: Salesforce, opps: list[dict], as_of: dt.date) -> dict:
         if ctx[t["AccountId"]]["last_activity"] is None:
             ctx[t["AccountId"]]["last_activity"] = dt.date.fromisoformat(t["ActivityDate"])
     return ctx
+
+
+def _champions(sf: Salesforce, opps: list[dict]) -> dict:
+    """Champion contact roles for each renewal, from the renewal itself and the original deal it renews.
+    Returns {renewal Id: {"left": champions who left the company, "active": champions still named on the renewal}}."""
+    deal_ids = {o["Id"] for o in opps} | {o["Original_Opportunity__c"] for o in opps if o.get("Original_Opportunity__c")}
+    by_deal = {}
+    if deal_ids:
+        for r in sf.query(f"SELECT OpportunityId, ContactId, Contact.Name, Contact.Title, Contact.Left_Company__c "
+                          f"FROM OpportunityContactRole WHERE Role = 'Champion' "
+                          f"AND OpportunityId IN {soql_ids(sorted(deal_ids))} ORDER BY Contact.Name"):
+            by_deal.setdefault(r["OpportunityId"], []).append(r)
+    person = lambda r: {"Name": r["Contact"]["Name"], "Title": r["Contact"]["Title"]}
+    out = {}
+    for o in opps:
+        on_renewal = by_deal.get(o["Id"], [])
+        both = on_renewal + by_deal.get(o.get("Original_Opportunity__c"), [])
+        left = list({r["ContactId"]: person(r) for r in both if r["Contact"]["Left_Company__c"]}.values())
+        active = [person(r) for r in on_renewal if not r["Contact"]["Left_Company__c"]]
+        out[o["Id"]] = {"left": left, "active": active}
+    return out
+
+
+def _context_for(o: dict, acc_ctx: dict, champs: dict) -> dict:
+    c = champs.get(o["Id"], {"left": [], "active": []})
+    return {**acc_ctx[o["AccountId"]], "champions_left": c["left"], "active_champions": c["active"]}
 
 
 def _disagreement(rep_status: str, b: str):
@@ -161,7 +182,10 @@ def _row(sf, o, signals):
     b = band(score)
     return {
         "renewal": o["Name"], "account": o["Account"]["Name"], "segment": o["Account"]["Segment__c"],
-        "owner": o["Owner"]["Name"], "renewal_date": o["Contract_Start_Date__c"], "close_date": o["CloseDate"],
+        "owner": o["Owner"]["Name"],
+        # the rep: the demo team's fictional rep if set, otherwise the record owner (real org)
+        "rep": o["Account"].get("Demo_Rep__c") or o["Owner"]["Name"],
+        "owner_manager": (o["Owner"].get("Manager") or {}).get("Name"), "renewal_date": o["Contract_Start_Date__c"], "close_date": o["CloseDate"],
         "stage": o["StageName"], "prior_arr": o["Prior_ARR__c"], "expected_amount": o["Amount"],
         "rep_status": o["Renewal_Status__c"], "score": score, "band": b,
         "signals": [asdict(s) for s in signals], "rep_vs_evidence": _disagreement(o["Renewal_Status__c"], b),
@@ -203,9 +227,8 @@ def assess_renewals(sf: Salesforce, period: str = "this_quarter", as_of: dt.date
 
     opps = sf.query(f"SELECT {RENEWAL_FIELDS} FROM Opportunity WHERE {' AND '.join(where)} "
                     "ORDER BY Contract_Start_Date__c")
-    ctx = _account_context(sf, opps, as_of)
-    ranks = _stage_rank(sf)
-    rows = [_row(sf, o, score_renewal(o, ctx[o["AccountId"]], as_of, ranks)) for o in opps]
+    ctx, champs = _account_context(sf, opps, as_of), _champions(sf, opps)
+    rows = [_row(sf, o, score_renewal(o, _context_for(o, ctx, champs), as_of)) for o in opps]
     rows.sort(key=lambda r: (-r["score"], -(r["prior_arr"] or 0)))
 
     def total(b):
@@ -247,8 +270,8 @@ def renewal_detail(sf: Salesforce, ref: str, as_of: dt.date | None = None, demo_
     others = [{"renewal": x["Name"], "renewal_date": x["Contract_Start_Date__c"], "salesforce_id": x["Id"]}
               for x in open_opps[1:]]
     acc = o["AccountId"]
-    ctx = _account_context(sf, [o], as_of)[acc]
-    result = _row(sf, o, score_renewal(o, ctx, as_of, _stage_rank(sf)))
+    ctx = _context_for(o, _account_context(sf, [o], as_of), _champions(sf, [o]))
+    result = _row(sf, o, score_renewal(o, ctx, as_of))
     result["as_of"] = as_of.isoformat()
     if others:
         result["other_open_renewals_matching"] = others
@@ -259,8 +282,14 @@ def renewal_detail(sf: Salesforce, ref: str, as_of: dt.date | None = None, demo_
                                f"WHERE AccountId = {soql_str(acc)} AND IsClosed = false ORDER BY Priority, CreatedDate"),
         "recent_activity": sf.query(f"SELECT Subject, Status, ActivityDate FROM Task WHERE AccountId = {soql_str(acc)} "
                                     f"AND ActivityDate <= {as_of.isoformat()} ORDER BY ActivityDate DESC LIMIT 5"),
-        "contacts": sf.query(f"SELECT Name, Title, Champion__c, Left_Company__c FROM Contact "
-                             f"WHERE AccountId = {soql_str(acc)} ORDER BY Champion__c DESC, Name"),
+        "contact_roles": [
+            {"deal": "this renewal" if r["OpportunityId"] == o["Id"] else "original deal", "role": r["Role"],
+             "name": r["Contact"]["Name"], "title": r["Contact"]["Title"],
+             "left_company": r["Contact"]["Left_Company__c"]}
+            for r in sf.query(f"SELECT OpportunityId, Role, Contact.Name, Contact.Title, Contact.Left_Company__c "
+                              f"FROM OpportunityContactRole WHERE OpportunityId IN "
+                              f"{soql_ids([x for x in (o['Id'], o.get('Original_Opportunity__c')) if x])} "
+                              "ORDER BY IsPrimary DESC, Role")],
         "license_utilization_pct": o["Account"]["License_Utilization__c"],
     }
     for recs in result["evidence"].values():

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<RecordType xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>New_Sale</fullName>
+    <active>true</active>
+    <businessProcess>New_Sale_Process</businessProcess>
+    <compactLayoutAssignment>New_Sale_Highlights</compactLayoutAssignment>
+    <description>Winning a new customer, or an upgrade for an existing one.</description>
+    <label>New Sale</label>
+    <picklistValues>
+        <picklist>Type</picklist>
+        <values>
+            <fullName>New Customer</fullName>
+            <default>true</default>
+        </values>
+        <values>
+            <fullName>Existing Customer - Upgrade</fullName>
+            <default>false</default>
+        </values>
+    </picklistValues>
+</RecordType>

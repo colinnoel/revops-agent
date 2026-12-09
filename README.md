@@ -2,7 +2,7 @@
 
 **An AI agent that finds revenue risk before anyone asks, and tells sales leaders what to do about it.**
 
-It connects Claude to Salesforce (with Slack and Gmail next), reads the signals already sitting in the CRM, and surfaces the deals that need attention. Every finding comes with the dollar impact, the evidence, and a recommended next step.
+It connects Claude to Salesforce, Slack, and Gmail. It reads the signals already sitting in the CRM, surfaces the deals that need attention, tells each person only what they need to act on, and drafts the customer outreach. Every finding comes with the dollar impact, the evidence, and a recommended next step.
 
 ---
 
@@ -56,21 +56,39 @@ Nobody has to ask. The brief opens with **what changed since the last one**, wor
 
 See a real one: [docs/sample-brief.md](docs/sample-brief.md). It shows the brief catching an account that slipped to At Risk overnight, with a $54K renewal the rep still had marked On Track.
 
-Run it yourself with one command: `brief/demo.sh` (about a minute and $0.20). It simulates an overnight change, produces the brief, and puts everything back.
+### Routed to the right people
+
+One brief doesn't fit everyone. A rep needs their own deals and what to do today; a CRO needs the totals. So the agent splits it up:
+
+| Who | Where | What they get |
+|---|---|---|
+| **Rep** | Slack DM | Only their deals that need action, each with a next step and a link to a ready-to-send customer email |
+| **Sales manager** | Slack DM | Their team's deals by rep, with rep vs. data gaps flagged as coaching points |
+| **CRO + RevOps** | Slack | Totals for this quarter and next, hidden risk in dollars, what changed, top 3 deals |
+| **CS leader** | Slack DM | Only what CS can fix: low license usage and open escalations |
+| **Customer** | Gmail **draft** | A short, human email from the rep, matched to the problem (new contact, adoption session, escalation follow-up) |
+
+**Customer emails are drafts, never sent.** The step that saves them can only create drafts. Code checks each one before it's saved: no internal language (no scores, "at risk", "champion", dollar figures or percentages), and only to an active contact at that account. Slack messages are fact-checked the same way, so a message with a wrong number, someone else's deal, or a made-up link isn't posted.
+
+See it: [docs/sample-delivery.md](docs/sample-delivery.md) shows the CRO update, the rep's message, and the customer email after a simulated overnight change.
+
+Run the whole story with one command: `brief/demo.sh` (about 2 minutes). It sets a baseline, simulates a champion leaving overnight, routes the change to Slack, drafts the customer email in Gmail, and puts the data back. Add `--dry-run` to post and draft nothing.
 
 ---
 
 ## How it works
 
 ```
-Claude ──▶ RevOps MCP server (read-only) ──▶ Salesforce
-  │              │
-  │              └─ applies the risk rubric in code: signals, points, $ at risk
-  └─ ranks, explains, and recommends the next action
+Salesforce ──▶ risk rubric (code) ──▶ routing (code) ──▶ Claude writes ──▶ fact-check (code) ──▶ Slack / Gmail drafts
+                signals, points,       who sees           each message      every $, %, case,
+                $ at risk              which deals        and email         link and recipient
 ```
 
+On demand, Claude reaches the same scoring through a read-only MCP server, so a question in Claude Code gets the same numbers as the brief.
+
 - **The math is code, not AI.** Scores, dates, and dollar figures come from fixed rules, so the same question always gets the same numbers.
-- **Claude does the judgment.** It ranks what matters, writes the brief, and flags rep vs. evidence gaps.
+- **Claude does the judgment and the writing.** It explains what matters, suggests the next step, and writes each message and customer email.
+- **Code checks Claude's work.** Nothing reaches Slack or Gmail without passing a fact-check in plain code.
 - **Every claim traces to a record.** Each reason points to a real case, contact, activity, or field in Salesforce.
 
 ### The risk rubric
@@ -92,16 +110,20 @@ Full definitions: [docs/risk-rubric.md](docs/risk-rubric.md)
 
 This runs against a real Salesforce Developer org, seeded to look like a B2B SaaS business:
 
-- **50 accounts** across SMB, Mid-Market, and Enterprise, with **179 contacts**
-- **120 opportunities** across every stage, with close dates over the last 18 months
-- **49 renewals** for every closed-won deal, plus **97 support cases** and **193 activities**
+- **50 accounts** across SMB, Mid-Market, and Enterprise, with **209 contacts** (including a product admin at every customer)
+- **Two opportunity record types**, each with its own stages and page layout:
+  - **New Sale** (120): Discovery, Evaluation, Proposal, Negotiation
+  - **Renewal** (52, one for every closed-won deal): Renewal Planning, Value Review, Renewal Quote, Negotiation
+- **393 contact roles** showing who was on each deal. The Champion on the original sale is the person to watch: when they leave, the renewal is left with only the customer's admin.
+- **118 support cases** and **151 activities**, plus a fictional sales team (4 reps, 2 managers, a CRO, and a CS leader) to route to
 
 The data isn't just random. Each account is given a scenario (healthy, watch, downsell, delayed, hidden risk, or false alarm), and the matching evidence is planted in Salesforce. That includes decoys the agent should ignore, like closed escalations and non-champions who left.
 
 The generator also writes an **answer key**, so accuracy is tested, not assumed:
 
-- **25 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly, and prove the grader catches each kind of mistake.
+- **46 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly, and prove each check catches the mistake it's meant to catch.
 - **An answer eval** asks Claude the actual business question several times and grades each written answer in plain code. It checks the right deals at the right risk level, every rep vs. data gap flagged, and no made-up numbers, accounts, or case numbers. **Latest: 6/6 passed.**
+- **A delivery eval** runs the full v2 delivery three times and grades everything the agent would send. **Latest: routing 9/9, Slack messages 24/24, customer emails 24/24.**
 
 Every demo record is tagged `Data_Source__c = 'Demo Data'`, so the whole dataset can be wiped and reloaded with one command.
 
@@ -113,11 +135,11 @@ Every demo record is tagged `Data_Source__c = 'Demo Data'`, so the whole dataset
 |---|---|
 | ✅ **v1** | Renewal risk from Salesforce, on demand in Claude Code |
 | ✅ **Proactive brief** | Flags what changed, fact-checks itself, and can run on a daily schedule (`brief/schedule.sh`) |
-| 🔜 **v2** | Routed to the right people: reps get their own deals, managers their team, CRO + RevOps the totals, the CS leader usage and escalations. Delivered via Slack and Gmail drafts |
+| ✅ **v2** | Routed to the right people in Slack (rep, manager, CRO + RevOps, CS leader), with customer outreach drafted in Gmail |
 | 🔜 **v3** | Agentforce view inside Salesforce, reusing the same rules |
 | 💡 **Later** | Forecast integrity and pipeline health using the same approach |
 
-**Guardrails:** the agent is read-only today. When it starts taking action, it drafts first (Gmail drafts, not sends) and asks before posting to channels or changing real records.
+**Guardrails:** the agent only reads Salesforce. Slack messages go to preview channels until I switch on live routing. Customer emails are only ever drafts, and a rep reviews and sends them. Anything that changes real records or reaches a customer needs a human first.
 
 ---
 
@@ -133,13 +155,16 @@ sf org assign permset --name RevOps_Demo_Data --target-org <your-org>
 # 2. Seed the demo data (re-runnable; wipes and reloads tagged records)
 python3 scripts/demo-data/generate.py --target-org <your-org>
 
-# 3. Run the tests, then grade Claude's written answers (~$0.25)
+# 3. Run the tests, then grade Claude's written answers and deliveries
 uv run --project revops_mcp pytest revops_mcp/tests
 uv run --project revops_mcp python evals/run_answer_eval.py
+uv run --project revops_mcp python evals/run_delivery_eval.py
 
 # 4. Open Claude Code here, approve the "revops" server, and ask away
 claude
 ```
+
+**For Slack delivery:** create a free workspace, create an app from `config/slack-app-manifest.yaml`, and store its bot token in your Mac's Keychain (`security add-generic-password -a "$USER" -s revops-agent-slack -w <token>`). Gmail drafts use Claude Code's Gmail connector. Without either, `brief/demo.sh --dry-run` still runs everything except posting and drafting.
 
 The defaults point to an org with the alias `revops-demo`. Set `REVOPS_ORG` in `.mcp.json` to use a different one. No credentials live in this repo, because the server borrows the Salesforce CLI's existing login.
 
@@ -147,12 +172,13 @@ The defaults point to an org with the alias `revops-demo`. Set `REVOPS_ORG` in `
 
 | Path | What it is |
 |---|---|
-| `revops_mcp/` | The MCP server: Salesforce access, risk scoring, answer grader, tests |
-| `evals/` | Answer eval: asks Claude the question and grades the written answers |
-| `brief/` | The proactive brief: runner, one-command demo, optional daily schedule |
+| `revops_mcp/` | The MCP server and shared logic: Salesforce access, risk scoring, routing, messages, customer emails, checks, tests |
+| `evals/` | Answer eval and delivery eval: Claude writes, code grades |
+| `brief/` | The proactive brief (`run_brief.py`), routed delivery (`deliver.py`), one-command demo, optional daily schedule |
+| `config/` | The fictional sales team and the Slack app manifest |
 | `scripts/demo-data/` | Demo data generator, answer key, and wipe script |
-| `force-app/` | Salesforce custom fields and permission set |
-| `docs/` | Risk rubric and v1 plan |
+| `force-app/` | Salesforce metadata: fields, record types, stages, layouts, record page, permission set |
+| `docs/` | Risk rubric, v1 and v2 plans, sample brief and sample delivery |
 | `CLAUDE.md` | How the agent should think, write, and behave |
 
 ---

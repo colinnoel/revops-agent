@@ -15,10 +15,10 @@ Open renewal opportunities (`Type = 'Renewal'`) where either:
 | `SLIPPING` | 20 | The renewal date is still ahead, but the close date is after it, so the customer would lapse | Opportunity |
 | `DOWNSELL` | 20 | The expected amount is at least 10% below Prior ARR | Opportunity |
 | `LOW_USAGE` | 20 | The account uses less than 50% of its licenses | Account `License_Utilization__c` |
-| `CHAMPION_LEFT` | 15 | The account's champion contact has left the company | Contact `Champion__c` + `Left_Company__c` |
+| `CHAMPION_LEFT` | 15 | A contact with the **Champion** contact role on this renewal or on the original deal has left the company | Opportunity Contact Roles + Contact `Left_Company__c` |
 | `ESCALATIONS` | 15 | The account has at least one open High-priority case | Case |
 | `GONE_QUIET` | 10 | No completed activity on the account in the last 30 days | Task |
-| `STALLED` | 10 | The renewal is due within 60 days but hasn't reached Proposal/Price Quote | Opportunity stage |
+| `STALLED` | 10 | The renewal is due within 60 days but is still in an early stage (Renewal Planning or Value Review), so the quote hasn't gone out | Opportunity stage |
 
 **Bands:** At Risk ≥ 40 · Watch 20–39 · Healthy < 20.
 

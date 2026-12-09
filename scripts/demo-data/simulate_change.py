@@ -64,11 +64,13 @@ def main():
     if not acc:
         sys.exit(f"No demo account named {name!r}")
     acc_id = acc[0]["Id"]
-    champ = q(f"SELECT Id, Name, Title FROM Contact WHERE AccountId = '{acc_id}' AND Champion__c = true "
-              "AND Left_Company__c = false AND Data_Source__c = 'Demo Data' LIMIT 1", org)
+    # the Champion contact role on the account's open renewal
+    champ = q(f"SELECT ContactId, Contact.Name, Contact.Title FROM OpportunityContactRole WHERE Role = 'Champion' "
+              f"AND Opportunity.AccountId = '{acc_id}' AND Opportunity.Type = 'Renewal' AND Opportunity.IsClosed = false "
+              "AND Contact.Left_Company__c = false LIMIT 1", org)
     if not champ:
-        sys.exit(f"{name} has no active champion to simulate leaving.")
-    c = champ[0]
+        sys.exit(f"{name} has no active champion on an open renewal to simulate leaving.")
+    c = {"Id": champ[0]["ContactId"], **champ[0]["Contact"]}
     sf("data", "update", "record", "--sobject", "Contact", "--record-id", c["Id"],
        "--values", "Left_Company__c=true", "--target-org", org)
     case = sf("data", "create", "record", "--sobject", "Case", "--target-org", org, "--values",

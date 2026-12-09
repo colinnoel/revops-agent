@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CompactLayout xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Renewal_Highlights</fullName>
+    <fields>Name</fields>
+    <fields>AccountId</fields>
+    <fields>Renewal_Status__c</fields>
+    <fields>Prior_ARR__c</fields>
+    <fields>Amount</fields>
+    <fields>Contract_Start_Date__c</fields>
+    <fields>OwnerId</fields>
+    <label>Renewal Highlights</label>
+</CompactLayout>

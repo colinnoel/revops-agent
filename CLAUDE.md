@@ -27,8 +27,9 @@ Use this layout every time:
 ## Salesforce
 - Org alias: `revops-demo` (the default org). Use the `sf` CLI for queries and loads.
 - Demo data is tagged `Data_Source__c = 'Demo Data'` and has an upsert key in `Demo_External_Id__c`. Filter on the tag when the analysis should cover demo data only.
-- Renewal model: Opportunity `Type = 'Renewal'`, with `Renewal_Status__c` (On Track, At Risk - Downsell, At Risk - Delayed, Renewed, Renewed - Downsell, Churned), `Original_Opportunity__c`, `Prior_ARR__c`, `Contract_Start_Date__c` and `Contract_End_Date__c`. Account `Segment__c`.
-- Risk signals: Account `License_Utilization__c`, Contact `Champion__c` / `Left_Company__c`, open High-priority Cases, and completed Tasks. Scoring rules are in `docs/risk-rubric.md`, and the v1 plan is in `docs/plan-v1.md`.
+- Opportunity record types: **New Sale** (Discovery → Evaluation → Proposal → Negotiation) and **Renewal** (Renewal Planning → Value Review → Renewal Quote → Negotiation), each with its own layout; both close as Closed Won / Closed Lost.
+- Renewal model: Opportunity `Type = 'Renewal'` (Renewal record type), with `Renewal_Status__c` (On Track, At Risk - Downsell, At Risk - Delayed, Renewed, Renewed - Downsell, Churned), `Original_Opportunity__c`, `Prior_ARR__c`, `Contract_Start_Date__c` and `Contract_End_Date__c`. Account `Segment__c`.
+- Risk signals: Account `License_Utilization__c`, the **Champion** contact role (on the renewal or its original deal) plus Contact `Left_Company__c`, open High-priority Cases, and completed Tasks. Scoring rules are in `docs/risk-rubric.md`, and the v1 plan is in `docs/plan-v1.md`.
 - State/Country picklists are on, so write addresses with `BillingCountryCode` and `BillingStateCode`.
 - Metadata lives in `force-app/`. Deploy with `sf project deploy start --source-dir force-app`. Field access comes from the `RevOps_Demo_Data` permission set.
 
@@ -40,7 +41,11 @@ Use this layout every time:
 
 ## Proactive brief (`brief/`)
 - `uv run --project revops_mcp python brief/run_brief.py`: today's brief, with what changed, this quarter and next, and a fact-check before delivery. Saved in `briefs/` (gitignored).
-- `brief/demo.sh`: one-command proof. It sets a baseline, simulates an overnight change, produces the brief, and undoes the change. `--update-sample` refreshes `docs/sample-brief.md`.
+- `uv run --project revops_mcp python brief/deliver.py [--dry-run]`: v2 routed delivery. Code scores and routes (`revops_mcp/routing.py`: rep, manager, CRO + RevOps, CS leader per `config/team.json`); Claude writes each Slack message and customer email; code fact-checks and leak-checks them; then it posts to the person's preview channel and creates Gmail drafts, logging every action to `#revops-agent-log`. A message or email that fails its check is never posted or drafted.
+- `brief/demo.sh [--dry-run] [--update-sample]`: one-command proof of the full v2 flow. It sets a baseline, simulates an overnight change, delivers, and undoes the change. `--update-sample` refreshes `docs/sample-delivery.md`.
+- Delivery eval: `uv run --project revops_mcp python evals/run_delivery_eval.py` grades routing against the answer key, and every Slack message and customer email over several runs. Nothing is posted or drafted.
+- Slack: bot token in the macOS Keychain (service `revops-agent-slack`); the reviewer's Slack member ID in `config/local.json` (gitignored). Preview mode: messages go to the demo `#to-<person>` channels, not real DMs.
+- Gmail: customer outreach only, **drafts only**, created by a run that is allowed nothing but `create_draft`. `briefs/gmail-drafts.json` records each draft so a rerun never duplicates one.
 - `brief/schedule.sh install|status|run-now|uninstall`: optional daily run on this Mac. Not installed; the user doesn't want it on.
 
 ## Demo data

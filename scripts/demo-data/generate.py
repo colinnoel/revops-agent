@@ -35,12 +35,10 @@ SEGMENTS = {
     "Mid-Market":  (0.36, (40_000, 160_000),  (200, 2_000),     (3, 4), 2.5),
     "Enterprise":  (0.24, (160_000, 650_000), (2_000, 40_000),  (4, 6), 3.4),
 }
-OPEN_STAGES = [  # (stage, weight)
-    ("Prospecting", 6), ("Qualification", 7), ("Needs Analysis", 6), ("Value Proposition", 5),
-    ("Id. Decision Makers", 4), ("Perception Analysis", 3), ("Proposal/Price Quote", 5),
-    ("Negotiation/Review", 4),
-]
-STAGE_ORDER = [s for s, _ in OPEN_STAGES]
+# Two record types, each with its own stages (force-app/.../businessProcesses)
+OPEN_STAGES = [("Discovery", 8), ("Evaluation", 7), ("Proposal", 5), ("Negotiation", 4)]  # New Sale: (stage, weight)
+RENEWAL_STAGES = ["Renewal Planning", "Value Review", "Renewal Quote", "Negotiation"]
+EARLY_RENEWAL_STAGES = ("Renewal Planning", "Value Review")  # STALLED if due within 60 days and still here
 
 NAME_A = ["Aster", "Bluefin", "Cobalt", "Driftwood", "Ember", "Fernhill", "Granite", "Harbor", "Ironleaf",
           "Juniper", "Kestrel", "Lumen", "Meridian", "Northpass", "Oakridge", "Pinecrest", "Quarry", "Redwater",
@@ -66,11 +64,13 @@ FIRST = ["Ava", "Ben", "Carmen", "Dev", "Elena", "Femi", "Grace", "Hiro", "Isla"
 LAST = ["Alvarez", "Brooks", "Chen", "Dubois", "Ellis", "Fischer", "Garcia", "Hughes", "Ibrahim", "Jensen", "Kim",
         "Lopez", "Morales", "Nakamura", "Okafor", "Patel", "Reyes", "Schmidt", "Takahashi", "Underwood", "Varga",
         "Walsh", "Xu", "Young", "Zimmerman", "Bennett", "Castillo", "Duarte", "Novak", "Osei", "Price", "Rossi"]
-TITLES = [("VP of Sales", "Economic Buyer"), ("Chief Revenue Officer", "Economic Buyer"),
-          ("Director of Revenue Operations", "Champion"), ("Sales Operations Manager", "Champion"),
-          ("CFO", "Economic Buyer"), ("IT Director", "Technical Evaluator"), ("Head of Procurement", "Procurement"),
-          ("Senior Sales Ops Analyst", "End User"), ("VP of Customer Success", "Influencer"),
-          ("Security Architect", "Technical Evaluator")]
+TITLES = [  # (title, the contact role this person usually plays on a deal)
+    ("VP of Sales", "Economic Buyer"), ("Chief Revenue Officer", "Economic Buyer"),
+    ("Director of Revenue Operations", "Champion"), ("Sales Operations Manager", "Champion"),
+    ("CFO", "Economic Buyer"), ("IT Director", "Technical Buyer"), ("Head of Procurement", "Other"),
+    ("Senior Sales Ops Analyst", "Business User"), ("VP of Customer Success", "Influencer"),
+    ("Security Architect", "Technical Buyer")]
+ADMIN_TITLE = "Platform Administrator"  # every customer has one: the day-to-day admin of our product
 PRODUCTS = ["Platform", "Forecasting Add-on", "Analytics Suite", "Data Connectors", "Enterprise Bundle"]
 COMPETITORS = ["Incumbent spreadsheet process", "Competitor A", "Competitor B", "In-house build", "Competitor C"]
 LOSS_REASONS = ["Lost to competitor on price", "No decision / status quo", "Budget frozen", "Champion left company",
@@ -126,6 +126,14 @@ def build(seed, today):
             "_slug": slug, "_arr": arr_rng, "_opp_w": opp_w, "_contacts": [],
         })
 
+    # ---------- Fictional reps (config/team.json): each account gets a rep who covers its segment ----------
+    team = json.load(open(os.path.join(HERE, "..", "..", "config", "team.json")))
+    turn = {}
+    for a in accounts:
+        reps = [r["name"] for r in team["reps"] if a["Segment__c"] in r["segments"]]
+        a["Demo_Rep__c"] = reps[turn.get(a["Segment__c"], 0) % len(reps)]
+        turn[a["Segment__c"]] = turn.get(a["Segment__c"], 0) + 1
+
     # ---------- Contacts ----------
     for a in accounts:
         lo, hi = SEGMENTS[a["Segment__c"]][3]
@@ -168,13 +176,13 @@ def build(seed, today):
             elif close < today:
                 # recently passed close date: mostly closed, a few slipped open deals
                 r = rng.random()
-                stage = "Closed Won" if r < 0.4 else "Closed Lost" if r < 0.6 else wchoice(rng, OPEN_STAGES[4:])
+                stage = "Closed Won" if r < 0.4 else "Closed Lost" if r < 0.6 else wchoice(rng, OPEN_STAGES[2:])
                 if stage not in ("Closed Won", "Closed Lost"):
                     close = today + dt.timedelta(days=rng.randint(7, 45))  # rep pushed the date
             else:
                 # future: earlier stage the further out it is
                 days_out = (close - today).days
-                pool = OPEN_STAGES[3:] if days_out < 45 else OPEN_STAGES[1:6] if days_out < 100 else OPEN_STAGES[:4]
+                pool = OPEN_STAGES[2:] if days_out < 45 else OPEN_STAGES[1:3] if days_out < 100 else OPEN_STAGES[:2]
                 stage = wchoice(rng, pool)
             won = stage == "Closed Won"
             o = {
@@ -245,7 +253,62 @@ def build(seed, today):
         renewals.append(base)
 
     cases, tasks, answer_key = plant_risk(random.Random(seed + 1), today, accounts, contacts, renewals)
-    return accounts, contacts, opps, renewals, cases, tasks, answer_key
+    roles = add_contact_roles(random.Random(seed + 2), accounts, contacts, opps, renewals)
+    return accounts, contacts, opps, renewals, roles, cases, tasks, answer_key
+
+
+def add_contact_roles(rng, accounts, contacts, opps, renewals):
+    """Who was involved in each deal (OpportunityContactRole), so the champion is visible on the opportunity.
+
+    New sale: the Champion (primary), the Economic Buyer and a Technical Buyer: the people who bought.
+    Renewal:  the Champion (primary), the Economic Buyer and the customer's Admin. If the champion has left
+              the company, the open renewal is down to the Admin alone: the champion only appears on the
+              original deal, marked "Left company".
+    """
+    acc_by_id = {a["Demo_External_Id__c"]: a for a in accounts}
+    cons = {}
+    for c in contacts:
+        cons.setdefault(c["Account.Demo_External_Id__c"], []).append(c)
+    # every customer gets a day-to-day admin of our product (separate random stream: other data is unchanged)
+    for a in accounts:
+        if a["Type"] != "Customer - Direct":
+            continue
+        fn, ln = rng.choice(FIRST), rng.choice(LAST)
+        admin = {"Demo_External_Id__c": f"DEMO-CON-{a['Demo_External_Id__c'][-3:]}-A",
+                 "Account.Demo_External_Id__c": a["Demo_External_Id__c"], "FirstName": fn, "LastName": ln,
+                 "Title": ADMIN_TITLE, "Email": f"{fn.lower()}.{ln.lower()}@{a['_slug']}.example.com",
+                 "Phone": f"+1-555-{rng.randint(100,999)}-{rng.randint(1000,9999)}", "LeadSource": "",
+                 "Data_Source__c": TAG, "_role": "Admin", "_is_champ": False, "Left_Company__c": "false"}
+        contacts.append(admin)
+        cons[a["Demo_External_Id__c"]].append(admin)
+
+    def first(acc, role):
+        return next((c for c in cons.get(acc, []) if c["_role"] == role and not c.get("_is_champ")), None)
+
+    rows = []
+    def add(opp, c, role, primary=False):
+        if c:
+            rows.append({"_opp": opp["Demo_External_Id__c"], "_con": c["Demo_External_Id__c"],
+                         "Role": role, "IsPrimary": "true" if primary else "false"})
+
+    for o in opps:  # new sales
+        acc = o["Account.Demo_External_Id__c"]
+        champ = next((c for c in cons.get(acc, []) if c.get("_is_champ")), None)
+        add(o, champ, "Champion", primary=True)
+        add(o, first(acc, "Economic Buyer"), "Economic Buyer")
+        add(o, first(acc, "Technical Buyer"), "Technical Buyer")
+    for r in renewals:
+        acc = r["Account.Demo_External_Id__c"]
+        champ = next((c for c in cons.get(acc, []) if c.get("_is_champ")), None)
+        admin = first(acc, "Admin")
+        champion_gone = champ is not None and champ.get("Left_Company__c") == "true"
+        if r.get("_open") and champion_gone:
+            add(r, admin, "Admin", primary=True)  # all the rep has left on the renewal
+            continue
+        add(r, champ, "Champion", primary=True)
+        add(r, first(acc, "Economic Buyer"), "Economic Buyer")
+        add(r, admin, "Admin", primary=champ is None)
+    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -344,12 +407,12 @@ def plant_risk(rng, today, accounts, contacts, renewals):
                 close = due
             else:
                 close = today + dt.timedelta(days=rng.randint(3, 10))  # past due: rep moved close date forward
-            stage = ("Negotiation/Review" if days_out < 30 else "Proposal/Price Quote" if days_out < 90
-                     else "Value Proposition" if days_out < 180 else "Qualification")
-            if sc in ("downsell", "delayed") and stage == "Negotiation/Review":
-                stage = "Perception Analysis"
+            stage = ("Negotiation" if days_out < 30 else "Renewal Quote" if days_out < 90
+                     else "Value Review" if days_out < 180 else "Renewal Planning")
+            if sc in ("downsell", "delayed") and stage == "Negotiation":
+                stage = "Value Review"  # pushed back while terms are reworked
             if sc == "hidden" and 0 <= days_out <= 60 and rng.random() < 0.5:
-                stage = "Value Proposition"  # quietly stuck
+                stage = "Value Review"  # quietly stuck
             r.update({"StageName": stage, "CloseDate": close.isoformat(), "Amount": amt,
                       "Renewal_Status__c": REP_STATUS[sc], "Description": desc, "NextStep": nxt})
 
@@ -369,7 +432,7 @@ def plant_risk(rng, today, accounts, contacts, renewals):
         cons = con_by_acc.get(acc_id, [])
         champ = next((c for c in cons if c["_role"] == "Champion"), cons[0] if cons else None)
         for c in cons:
-            c["Champion__c"] = "true" if c is champ else "false"
+            c["_is_champ"] = c is champ
             # noise: a non-champion occasionally leaves (must NOT trigger CHAMPION_LEFT)
             c["Left_Company__c"] = "true" if (c is champ and "CHAMPION_LEFT" in sig) or (
                 c is not champ and rng.random() < 0.06) else "false"
@@ -402,7 +465,6 @@ def plant_risk(rng, today, accounts, contacts, renewals):
                           "Data_Source__c": TAG})
 
     # 5. Answer key: what each open renewal really looks like
-    stage_rank = {s: i for i, s in enumerate(STAGE_ORDER)}
     key = []
     for acc_id, rens in open_by_acc.items():
         a = acc_by_id[acc_id]
@@ -415,11 +477,12 @@ def plant_risk(rng, today, accounts, contacts, renewals):
                 sig.add("SLIPPING")
             if r["Amount"] <= 0.9 * r["_prior"]:
                 sig.add("DOWNSELL")
-            if (due - today).days <= 60 and stage_rank[r["StageName"]] < stage_rank["Proposal/Price Quote"]:
+            if (due - today).days <= 60 and r["StageName"] in EARLY_RENEWAL_STAGES:
                 sig.add("STALLED")
             score = sum(SIGNAL_POINTS[s] for s in sig)
             key.append({
                 "renewal_id": r["Demo_External_Id__c"], "account": a["Name"], "segment": a["Segment__c"],
+                "rep": a["Demo_Rep__c"],
                 "renewal_date": due.isoformat(), "in_scope_this_quarter": "yes" if due <= q_end else "no",
                 "in_scope_next_quarter": "yes" if nq_start <= due <= nq_end else "no",
                 "scenario": a["_scenario"], "rep_status": r["Renewal_Status__c"],
@@ -463,7 +526,13 @@ def main():
     args = p.parse_args()
 
     today = dt.date.fromisoformat(args.as_of)
-    accounts, contacts, opps, renewals, cases, tasks, answer_key = build(args.seed, today)
+    accounts, contacts, opps, renewals, roles, cases, tasks, answer_key = build(args.seed, today)
+    if not args.no_load:  # each opportunity gets its record type (New Sale or Renewal)
+        rt = record_type_ids(args.target_org)
+        for o in opps:
+            o["RecordTypeId"] = rt["New_Sale"]
+        for r in renewals:
+            r["RecordTypeId"] = rt["Renewal"]
     os.makedirs(OUT, exist_ok=True)
     files = {
         "Account": write_csv(os.path.join(OUT, "accounts.csv"), accounts),
@@ -474,7 +543,7 @@ def main():
     }
     write_csv(os.path.join(OUT, "answer_key.csv"), answer_key)
     print(f"Generated {len(accounts)} accounts, {len(contacts)} contacts, {len(opps)} opportunities, "
-          f"{len(renewals)} renewals, {len(cases)} cases, {len(tasks)} tasks -> {OUT}")
+          f"{len(renewals)} renewals, {len(roles)} contact roles, {len(cases)} cases, {len(tasks)} tasks -> {OUT}")
     print(f"Answer key: {OUT}/answer_key.csv (as of {today}, {len(answer_key)} open renewals)")
     if args.no_load:
         return
@@ -493,10 +562,33 @@ def main():
     for t in tasks:
         t["WhatId"] = acc_ids[t["_acc"]]
     sf("data", "import", "bulk", "--sobject", "Task", "--file", write_csv(os.path.join(OUT, "tasks.csv"), tasks), *ins)
+    # Contact roles link by Salesforce Id too (deleted automatically with their opportunity by wipe.py)
+    opp_ids, con_ids = demo_id_map(args.target_org, "Opportunity"), demo_id_map(args.target_org, "Contact")
+    for r in roles:
+        r["OpportunityId"], r["ContactId"] = opp_ids[r["_opp"]], con_ids[r["_con"]]
+    sf("data", "import", "bulk", "--sobject", "OpportunityContactRole", "--file",
+       write_csv(os.path.join(OUT, "contact_roles.csv"), roles), *ins)
     # Record which "today" the org's data was built around; tests and evals read this
     with open(LOADED_AS_OF_FILE, "w") as f:
         f.write(f"{today.isoformat()}\n{args.seed}\n")
     print(f"Load complete (data built as of {today}).")
+
+
+def record_type_ids(org):
+    res = subprocess.run(["sf", "data", "query", "--query", "SELECT Id, DeveloperName FROM RecordType "
+                          "WHERE SobjectType = 'Opportunity' AND DeveloperName IN ('New_Sale', 'Renewal')",
+                          "--target-org", org, "--json"], text=True, capture_output=True)
+    ids = {r["DeveloperName"]: r["Id"] for r in json.loads(res.stdout)["result"]["records"]}
+    if set(ids) != {"New_Sale", "Renewal"}:
+        sys.exit("Record types New_Sale and Renewal not found: deploy force-app first.")
+    return ids
+
+
+def demo_id_map(org, sobject):
+    res = subprocess.run(["sf", "data", "query", "--query",
+                          f"SELECT Id, Demo_External_Id__c FROM {sobject} WHERE Data_Source__c = 'Demo Data'",
+                          "--target-org", org, "--json"], text=True, capture_output=True)
+    return {r["Demo_External_Id__c"]: r["Id"] for r in json.loads(res.stdout)["result"]["records"]}
 
 
 def account_id_map(org):

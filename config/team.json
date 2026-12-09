@@ -1,0 +1,17 @@
+{
+  "_about": "Fictional demo sales team. In a real org, reps and managers come from Salesforce (deal owner and the owner's manager); only the CRO, RevOps, and CS leader would be listed here. 'preview_channel' is the demo Slack channel standing in for each person's DM.",
+  "cro":       {"name": "Morgan Hale",   "title": "Chief Revenue Officer", "preview_channel": "to-cro-revops"},
+  "revops":    {"name": "Colin Noel",    "title": "RevOps Lead",            "preview_channel": "to-cro-revops"},
+  "cs_leader": {"name": "Jordan Reyes",  "title": "VP Customer Success",    "preview_channel": "to-jordan-reyes-cs-leader"},
+  "managers": [
+    {"name": "Sam Ortiz",      "title": "Sales Manager, SMB & Mid-Market", "preview_channel": "to-sam-ortiz-manager"},
+    {"name": "Taylor Brooks",  "title": "Sales Manager, Enterprise", "preview_channel": "to-taylor-brooks-manager"}
+  ],
+  "reps": [
+    {"name": "Rachel Sutton", "manager": "Sam Ortiz",     "segments": ["SMB", "Mid-Market"], "preview_channel": "to-rachel-sutton-rep"},
+    {"name": "Marcus Lee",    "manager": "Sam Ortiz",     "segments": ["SMB", "Mid-Market"], "preview_channel": "to-marcus-lee-rep"},
+    {"name": "Elena Fischer", "manager": "Taylor Brooks", "segments": ["Enterprise"],        "preview_channel": "to-elena-fischer-rep"},
+    {"name": "David Kim",     "manager": "Taylor Brooks", "segments": ["Enterprise"],        "preview_channel": "to-david-kim-rep"}
+  ],
+  "log_channel": "revops-agent-log"
+}

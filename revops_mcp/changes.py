@@ -25,7 +25,7 @@ def money(x) -> str:
 def diff(prev: dict | None, curr: dict) -> dict:
     """Changes from prev to curr. prev=None means this is the first brief (baseline)."""
     if prev is None:
-        return {"baseline": True, "items": [], "new_at_risk_arr": 0}
+        return {"baseline": True, "items": [], "new_at_risk_arr": 0, "accounts": {}}
     items = []
     for sid, c in curr.items():
         p = prev.get(sid)
@@ -51,7 +51,9 @@ def diff(prev: dict | None, curr: dict) -> dict:
     items.sort(key=lambda i: order.index(i[0]))
     new_at_risk = sum(curr[s]["prior_arr"] for k, s, _ in items
                       if k == "NEW_AT_RISK" or (k == "NEW_IN_WINDOW" and curr[s]["band"] == "At Risk"))
-    return {"baseline": False, "items": items, "new_at_risk_arr": new_at_risk}
+    # account name and prior ARR behind each change, so a message about the changes can be fact-checked
+    accounts = {(curr.get(s) or prev[s])["account"]: (curr.get(s) or prev[s])["prior_arr"] for _, s, _ in items}
+    return {"baseline": False, "items": items, "new_at_risk_arr": new_at_risk, "accounts": accounts}
 
 
 def headline(changes: dict) -> str:
