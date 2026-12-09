@@ -138,7 +138,8 @@ Every demo record is tagged `Data_Source__c = 'Demo Data'`, so the whole dataset
 | ✅ **v1** | Renewal risk from Salesforce, on demand in Claude Code |
 | ✅ **Proactive brief** | Flags what changed, fact-checks itself, and can run on a daily schedule (`brief/schedule.sh`) |
 | ✅ **v2** | Routed to the right people in Slack (rep, manager, CRO + RevOps, CS leader), with customer outreach drafted in Gmail |
-| 🔜 **v3** | Agentforce view inside Salesforce, reusing the same rules |
+| 🔜 **v3** | More ways to predict risk: acquisitions, layoffs and new executives from a data provider, falling usage, the economic buyer leaving, single-threaded deals, and a check of the weights against outcomes ([plan](docs/plan-v3.md)) |
+| 🔜 **v4** | Agentforce view inside Salesforce, reusing the same rules |
 | 💡 **Later** | Forecast integrity and pipeline health using the same approach |
 
 **Guardrails:** the agent only reads Salesforce. Slack messages go to preview channels until I switch on live routing. Customer emails are only ever drafts, and a rep reviews and sends them. Anything that changes real records or reaches a customer needs a human first.
