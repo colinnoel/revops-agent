@@ -1,7 +1,8 @@
 """Checks the live org against the demo-data answer key.
 
-Needs the demo data loaded with:  python3 scripts/demo-data/generate.py --as-of 2026-11-10
-The answer key is regenerated here (deterministic, nothing is loaded) so it always matches the generator.
+Needs the demo data loaded with:  python3 scripts/demo-data/generate.py
+The loader records the date and seed it used (scripts/demo-data/out/loaded_as_of.txt). The answer key is
+regenerated here for that same date and seed (deterministic, nothing is loaded), so it always matches the org.
 """
 import csv
 import datetime as dt
@@ -14,15 +15,20 @@ import pytest
 import risk
 from salesforce import Salesforce
 
-AS_OF = dt.date(2026, 11, 10)
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+LOADED = os.path.join(ROOT, "scripts/demo-data/out/loaded_as_of.txt")
+if not os.path.exists(LOADED):
+    pytest.skip("demo data load date unknown: run scripts/demo-data/generate.py first", allow_module_level=True)
+with open(LOADED) as _f:
+    _date, _seed = _f.read().split()[:2]
+AS_OF, SEED = dt.date.fromisoformat(_date), _seed
 
 
 @pytest.fixture(scope="module")
 def key():
     # The generator runs on the system Python (3.9+) and needs no extra packages
     subprocess.run(["python3", os.path.join(ROOT, "scripts/demo-data/generate.py"), "--no-load",
-                    "--as-of", AS_OF.isoformat()], check=True, capture_output=True)
+                    "--as-of", AS_OF.isoformat(), "--seed", SEED], check=True, capture_output=True)
     with open(os.path.join(ROOT, "scripts/demo-data/out/answer_key.csv")) as f:
         return {r["renewal_id"]: r for r in csv.DictReader(f)}
 
@@ -70,7 +76,22 @@ def test_rep_vs_evidence_flags(sf, key):
             assert r["rep_vs_evidence"] and r["rep_vs_evidence"].startswith("unsupported_flag"), r["account"]
 
 
-def test_detail_lookup_by_account_name(sf):
-    d = risk.renewal_detail(sf, "Orchard", AS_OF)
-    assert d.get("band") == "At Risk", d
-    assert d["evidence"]["open_cases"], "expected open cases as evidence"
+def test_detail_lookup_by_account_name(sf, key):
+    # pick an At Risk renewal whose account has no other open renewal, then look it up by account name
+    per_account = {}
+    for k in key.values():
+        per_account.setdefault(k["account"], []).append(k)
+    pick = next(rows[0] for rows in per_account.values() if len(rows) == 1 and rows[0]["band"] == "At Risk")
+    d = risk.renewal_detail(sf, pick["account"], AS_OF)
+    assert d.get("demo_id") == pick["renewal_id"] and d["band"] == "At Risk", d
+    assert {s["code"] for s in d["signals"]} == set(pick["signals"].split(";"))
+
+
+def test_hidden_risk_and_unsupported_flag_totals(sf, key):
+    res = risk.assess_renewals(sf, "all_open", AS_OF)["summary"]
+    hidden = [k for k in key.values() if not k["rep_status"].startswith("At Risk") and k["band"] == "At Risk"]
+    unsupported = [k for k in key.values() if k["rep_status"].startswith("At Risk") and k["band"] == "Healthy"]
+    assert res["hidden_risk"]["count"] == len(hidden)
+    assert res["hidden_risk"]["prior_arr"] == pytest.approx(sum(float(k["prior_arr"]) for k in hidden))
+    assert res["unsupported_flags"]["count"] == len(unsupported)
+    assert res["unsupported_flags"]["prior_arr"] == pytest.approx(sum(float(k["prior_arr"]) for k in unsupported))

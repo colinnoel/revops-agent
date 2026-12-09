@@ -26,6 +26,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
+LOADED_AS_OF_FILE = os.path.join(OUT, "loaded_as_of.txt")  # line 1: as-of date, line 2: seed
 TAG = "Demo Data"
 
 SEGMENTS = {
@@ -265,7 +266,7 @@ def build(seed, today):
 SIGNAL_POINTS = {"PAST_DUE": 30, "SLIPPING": 20, "DOWNSELL": 20, "LOW_USAGE": 20,
                  "CHAMPION_LEFT": 15, "ESCALATIONS": 15, "GONE_QUIET": 10, "STALLED": 10}
 SCENARIO_W = [("healthy", 45), ("watch", 10), ("downsell", 12), ("delayed", 10), ("hidden", 13), ("false_alarm", 10)]
-# Renewals due this quarter (or past due) cycle through every scenario so the demo always shows each case.
+# Renewals due this quarter or next (or past due) cycle through every scenario, so both quarters show each case.
 IN_SCOPE_CYCLE = ["delayed", "hidden", "healthy", "downsell", "false_alarm", "watch", "hidden", "healthy"]
 REP_STATUS = {"healthy": "On Track", "hidden": "On Track", "watch": "On Track", "downsell": "At Risk - Downsell",
               "delayed": "At Risk - Delayed", "false_alarm": "At Risk - Delayed"}
@@ -286,15 +287,16 @@ def quarter_bounds(d):
 
 def plant_risk(rng, today, accounts, contacts, renewals):
     q_start, q_end = quarter_bounds(today)
+    nq_start, nq_end = quarter_bounds(q_end + dt.timedelta(days=1))
     acc_by_id = {a["Demo_External_Id__c"]: a for a in accounts}
     open_by_acc = {}
     for r in renewals:
         if r.get("_open"):
             open_by_acc.setdefault(r["Account.Demo_External_Id__c"], []).append(r)
 
-    # 1. Pick a scenario per account (earliest open renewal decides whether it's "in scope" this quarter)
+    # 1. Pick a scenario per account (accounts renewing by the end of next quarter cycle through every scenario)
     def in_scope(r):
-        return r["_due"] <= q_end
+        return r["_due"] <= nq_end
     accs = sorted(open_by_acc, key=lambda a: min(r["_due"] for r in open_by_acc[a]))
     i = 0
     for acc_id in accs:
@@ -419,6 +421,7 @@ def plant_risk(rng, today, accounts, contacts, renewals):
             key.append({
                 "renewal_id": r["Demo_External_Id__c"], "account": a["Name"], "segment": a["Segment__c"],
                 "renewal_date": due.isoformat(), "in_scope_this_quarter": "yes" if due <= q_end else "no",
+                "in_scope_next_quarter": "yes" if nq_start <= due <= nq_end else "no",
                 "scenario": a["_scenario"], "rep_status": r["Renewal_Status__c"],
                 "prior_arr": r["_prior"], "amount": r["Amount"],
                 "signals": ";".join(sorted(sig, key=lambda s: -SIGNAL_POINTS[s])), "score": score,
@@ -490,7 +493,10 @@ def main():
     for t in tasks:
         t["WhatId"] = acc_ids[t["_acc"]]
     sf("data", "import", "bulk", "--sobject", "Task", "--file", write_csv(os.path.join(OUT, "tasks.csv"), tasks), *ins)
-    print("Load complete.")
+    # Record which "today" the org's data was built around; tests and evals read this
+    with open(LOADED_AS_OF_FILE, "w") as f:
+        f.write(f"{today.isoformat()}\n{args.seed}\n")
+    print(f"Load complete (data built as of {today}).")
 
 
 def account_id_map(org):

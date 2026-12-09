@@ -169,6 +169,12 @@ def _row(sf, o, signals):
     }
 
 
+def _flag_total(rows, kind):
+    sel = [r for r in rows if (r["rep_vs_evidence"] or "").startswith(kind)]
+    return {"count": len(sel), "prior_arr": sum(r["prior_arr"] or 0 for r in sel),
+            "accounts": [r["account"] for r in sel]}
+
+
 def assess_renewals(sf: Salesforce, period: str = "this_quarter", as_of: dt.date | None = None,
                     segment: str | None = None, demo_only: bool = True) -> dict:
     """Score open renewals in a period. Periods:
@@ -208,7 +214,10 @@ def assess_renewals(sf: Salesforce, period: str = "this_quarter", as_of: dt.date
         "as_of": as_of.isoformat(), "period": label, "scope": "demo data only" if demo_only else "all records",
         "summary": {"renewals": len(rows), "at_risk": total("At Risk"), "watch": total("Watch"),
                     "healthy": total("Healthy"),
-                    "rep_vs_evidence_disagreements": sum(1 for r in rows if r["rep_vs_evidence"])},
+                    "rep_vs_evidence_disagreements": sum(1 for r in rows if r["rep_vs_evidence"]),
+                    # the gap between what reps report and what the data shows, in dollars
+                    "hidden_risk": _flag_total(rows, "hidden_risk"),
+                    "unsupported_flags": _flag_total(rows, "unsupported_flag")},
         "rubric": "docs/risk-rubric.md: At Risk >= 40 points, Watch 20-39, Healthy < 20",
         "renewals": rows,
     }

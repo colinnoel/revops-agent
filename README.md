@@ -30,7 +30,7 @@ I approach this with a product manager lens: sales leaders and reps are the cust
 
 ## What it looks like
 
-Asking *"Which renewals are at risk this quarter and why?"* against the demo org returns:
+Asking *"Which renewals are at risk this quarter and why?"* against the demo org returns something like this (an example from one data load; the demo regenerates relative to the current date):
 
 > ## $1.15M at risk this quarter (3 of 6 renewals)
 >
@@ -90,7 +90,10 @@ This runs against a real Salesforce Developer org, seeded to look like a B2B Saa
 
 The data isn't just random. Each account is given a scenario (healthy, watch, downsell, delayed, hidden risk, or false alarm), and the matching evidence is planted in Salesforce. That includes decoys the agent should ignore, like closed escalations and non-champions who left.
 
-The generator also writes an **answer key**, so accuracy is tested, not assumed. **13 automated tests** check every rule at its edges and confirm that the live org matches the answer key exactly.
+The generator also writes an **answer key**, so accuracy is tested, not assumed:
+
+- **25 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly, and prove the grader catches each kind of mistake.
+- **An answer eval** asks Claude the actual business question several times and grades each written answer in plain code. It checks the right deals at the right risk level, every rep vs. data gap flagged, and no made-up numbers, accounts, or case numbers. **Latest: 6/6 passed.**
 
 Every demo record is tagged `Data_Source__c = 'Demo Data'`, so the whole dataset can be wiped and reloaded with one command.
 
@@ -120,10 +123,11 @@ sf project deploy start --source-dir force-app --target-org <your-org>
 sf org assign permset --name RevOps_Demo_Data --target-org <your-org>
 
 # 2. Seed the demo data (re-runnable; wipes and reloads tagged records)
-python3 scripts/demo-data/generate.py --target-org <your-org> --as-of 2026-11-10
+python3 scripts/demo-data/generate.py --target-org <your-org>
 
-# 3. Run the tests
+# 3. Run the tests, then grade Claude's written answers (~$0.25)
 uv run --project revops_mcp pytest revops_mcp/tests
+uv run --project revops_mcp python evals/run_answer_eval.py
 
 # 4. Open Claude Code here, approve the "revops" server, and ask away
 claude
@@ -135,7 +139,8 @@ The defaults point to an org with the alias `revops-demo`. Set `REVOPS_ORG` in `
 
 | Path | What it is |
 |---|---|
-| `revops_mcp/` | The MCP server: Salesforce access, risk scoring, tests |
+| `revops_mcp/` | The MCP server: Salesforce access, risk scoring, answer grader, tests |
+| `evals/` | Answer eval: asks Claude the question and grades the written answers |
 | `scripts/demo-data/` | Demo data generator, answer key, and wipe script |
 | `force-app/` | Salesforce custom fields and permission set |
 | `docs/` | Risk rubric and v1 plan |

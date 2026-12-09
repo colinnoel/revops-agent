@@ -47,3 +47,6 @@ __pycache__/
 .DS_Store
 .idea/
 .vscode/settings.json
+
+# Answer eval outputs (regenerate with evals/run_answer_eval.py)
+evals/results/

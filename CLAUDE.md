@@ -16,7 +16,7 @@ An LLM agent connected to Salesforce, Slack and Gmail. It finds churn/renewal ri
 ### Standard format for risk questions (renewals, deals, pipeline)
 Use this layout every time:
 1. **Headline** (`##`): total $ at risk and the count, e.g. `## $1.15M at risk this quarter (3 of 6 renewals)`.
-2. **Summary table**, one row per record, sorted by risk: `| | Account | ARR | Renews | Rep says |`. 🔴 = At Risk, 🟡 = Watch, 🟢 = Healthy. Mark rep-vs-evidence disagreements with ⚠️ and explain the ⚠️ in one line under the table.
+2. **Summary table**, one row per record, sorted by risk: `| | Account | ARR | Renews | Rep says |`. 🔴 = At Risk, 🟡 = Watch, 🟢 = Healthy. Mark rep-vs-evidence disagreements with ⚠️ and explain the ⚠️ in one line under the table. For dollar totals, quote the tool's `hidden_risk` and `unsupported_flags` figures; never add them up yourself.
 3. `---`, then one short block (`###`) for each 🔴, each 🟡, and each ⚠️ record:
    - Heading: `### 🔴 Account: $ARR` (show `$prior → $expected` for downsells).
    - `**Why:**` signals in a few words each, separated by `·`.
@@ -35,10 +35,11 @@ Use this layout every time:
 ## RevOps MCP server (`revops_mcp/`)
 - These are read-only tools registered in `.mcp.json`: `get_renewal_risk(period, segment?, as_of?)` and `get_renewal_detail(renewal, as_of?)`. Use their scores, dollar figures and reasons exactly as returned; don't recompute them.
 - Scoring lives in `revops_mcp/risk.py`. Keep it in sync with `docs/risk-rubric.md`.
-- Tests: `uv run --project revops_mcp pytest revops_mcp/tests` (the live-org tests need the demo data loaded with `--as-of 2026-11-10`).
+- Tests: `uv run --project revops_mcp pytest revops_mcp/tests`. The live-org tests use whatever date the demo data was loaded with (`scripts/demo-data/out/loaded_as_of.txt`).
+- Answer eval: `uv run --project revops_mcp python evals/run_answer_eval.py` asks Claude the business question several times and grades each written answer against the answer key (`revops_mcp/grader.py`). It costs about $0.25 a run.
 
 ## Demo data
-- `python3 scripts/demo-data/generate.py --as-of 2026-11-10` deletes the tagged records, regenerates them, reloads them, and writes `out/answer_key.csv` (the expected risk signals for each open renewal). Seed 42.
+- `python3 scripts/demo-data/generate.py` deletes the tagged records, regenerates them as of today (or `--as-of YYYY-MM-DD`), reloads them, and writes `out/answer_key.csv` (the expected risk signals for each open renewal) and `out/loaded_as_of.txt`. Seed 42. Reload when the data gets stale, because activity dates are relative to the load date.
 - `python3 scripts/demo-data/wipe.py` deletes the tagged records only. Never bulk-delete untagged records.
 
 ## Acting autonomously: guardrails
