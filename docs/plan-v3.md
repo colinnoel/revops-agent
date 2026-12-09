@@ -16,7 +16,7 @@
 | `NEW_EXEC` | 10 | A new CFO, CRO or CIO started in the last 6 months | Account Event (Task) |
 | `BUYER_LEFT` | 15 | The Economic Buyer contact role on this renewal or the original deal has left the company | Contact Roles + Contact `Left_Company__c` |
 | `USAGE_FALLING` | 10 | 30-day usage is at least 15 points below the 180-day figure | Account usage fields |
-| `SINGLE_THREADED` | 10 | Only one active contact is named on the renewal, and the champion hasn't left (that case is already `CHAMPION_LEFT`) | Contact Roles |
+| `ONE_CONTACT` | 10 | Only one active contact is named on the renewal, and the champion hasn't left (that case is already `CHAMPION_LEFT`) | Contact Roles |
 
 **New strengths** (shown, never scored):
 - `FUNDING`: the customer raised money in the last 12 months.
@@ -60,7 +60,7 @@ The point values are set by hand, and v3 adds 6 signals. Without a check, too ma
 
 ## Steps
 
-1. **Usage, buyer and threading signals:** `USAGE_FALLING`, `BUYER_LEFT` and `SINGLE_THREADED`. They need no new data, only scoring, answer key, tests and rubric updates.
+1. ✅ **Usage, buyer and contact signals:** `USAGE_FALLING`, `BUYER_LEFT` and `ONE_CONTACT`. They need no new data, only scoring, answer key, tests and rubric updates.
 2. **Account Events in Salesforce:** the Task Type value, `Event_Type__c`, and the generator acting as the provider (events, Parent Account, answer key).
 3. **Score the events:** `ACQUIRED`, `LAYOFFS`, `NEW_EXEC` and the two strengths. Exclude event Tasks from activity, and add the event-specific Do steps and customer emails.
 4. **Outcome check:** the closed-renewal history and the per-signal report.

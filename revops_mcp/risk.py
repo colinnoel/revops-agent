@@ -19,13 +19,17 @@ POINTS = {
     "DOWNSELL": 20,       # expected amount at least 10% below prior ARR
     "LOW_USAGE": 20,      # license utilization under 50% over the last 30 days
     "CHAMPION_LEFT": 15,  # a Champion contact role on this renewal or its original deal has left the company
+    "BUYER_LEFT": 15,     # an Economic Buyer contact role on this renewal or its original deal has left the company
     "ESCALATIONS": 15,    # at least one open High-priority case
     "GONE_QUIET": 10,     # no completed activity in the last 30 days
     "STALLED": 10,        # due within 60 days and still in an early renewal stage
+    "USAGE_FALLING": 10,  # 30-day usage at least 15 points below the 180-day figure
+    "ONE_CONTACT": 10,  # at most one active contact on the renewal (unless that's because the champion left)
 }
 AT_RISK, WATCH = 40, 20
 DOWNSELL_THRESHOLD = 0.9
 LOW_USAGE_PCT = 50
+USAGE_DROP_POINTS = 15
 QUIET_DAYS = 30
 STALLED_DAYS = 60
 EARLY_STAGES = ("Renewal Planning", "Value Review")  # before the renewal quote goes out
@@ -119,6 +123,21 @@ def score_renewal(opp: dict, ctx: dict, as_of: dt.date) -> list[Signal]:
                           f"Champion left the company: {who}; no other Champion on this renewal"
                           if not ctx.get("active_champions") else f"A champion left the company: {who}"))
 
+    u180 = ctx.get("usage_180d")
+    if util is not None and u180 is not None and util <= u180 - USAGE_DROP_POINTS:
+        sig.append(Signal("USAGE_FALLING", POINTS["USAGE_FALLING"],
+                          f"License use fell from {u180:.0f}% (180 days) to {util:.0f}% (last 30 days)"))
+
+    if ctx.get("buyers_left"):
+        who = "; ".join(f"{c['Name']} ({c.get('Title') or 'no title'})" for c in ctx["buyers_left"])
+        sig.append(Signal("BUYER_LEFT", POINTS["BUYER_LEFT"], f"Economic buyer left the company: {who}"))
+
+    active = ctx.get("active_contacts")
+    if active is not None and len(active) <= 1 and not ctx.get("champions_left"):
+        sig.append(Signal("ONE_CONTACT", POINTS["ONE_CONTACT"],
+                          f"Only one active contact on the renewal: {active[0]['Name']} ({active[0].get('Title') or 'no title'})"
+                          if active else "No active contacts on the renewal"))
+
     if ctx.get("escalations"):
         cases = ctx["escalations"]
         names = "; ".join(f"#{c['CaseNumber']} {c['Subject']} ({c['Status']})" for c in cases)
@@ -203,29 +222,36 @@ def _account_context(sf: Salesforce, opps: list[dict], as_of: dt.date) -> dict:
 
 
 def _champions(sf: Salesforce, opps: list[dict]) -> dict:
-    """Champion contact roles for each renewal, from the renewal itself and the original deal it renews.
-    Returns {renewal Id: {"left": champions who left the company, "active": champions still named on the renewal}}."""
+    """Contact roles for each renewal, from the renewal itself and the original deal it renews.
+    Returns {renewal Id: {"left": champions who left the company, "active": champions still named on the renewal,
+    "buyers_left": economic buyers who left, "contacts": active people with any role on the renewal}}."""
     deal_ids = {o["Id"] for o in opps} | {o["Original_Opportunity__c"] for o in opps if o.get("Original_Opportunity__c")}
     by_deal = {}
     if deal_ids:
-        for r in sf.query(f"SELECT OpportunityId, ContactId, Contact.Name, Contact.Title, Contact.Left_Company__c "
-                          f"FROM OpportunityContactRole WHERE Role = 'Champion' "
-                          f"AND OpportunityId IN {soql_ids(sorted(deal_ids))} ORDER BY Contact.Name"):
+        for r in sf.query(f"SELECT OpportunityId, Role, ContactId, Contact.Name, Contact.Title, Contact.Left_Company__c "
+                          f"FROM OpportunityContactRole WHERE OpportunityId IN {soql_ids(sorted(deal_ids))} "
+                          "ORDER BY Contact.Name"):
             by_deal.setdefault(r["OpportunityId"], []).append(r)
     person = lambda r: {"Name": r["Contact"]["Name"], "Title": r["Contact"]["Title"]}
+    gone = lambda r: bool(r["Contact"]["Left_Company__c"])
     out = {}
     for o in opps:
         on_renewal = by_deal.get(o["Id"], [])
         both = on_renewal + by_deal.get(o.get("Original_Opportunity__c"), [])
-        left = list({r["ContactId"]: person(r) for r in both if r["Contact"]["Left_Company__c"]}.values())
-        active = [person(r) for r in on_renewal if not r["Contact"]["Left_Company__c"]]
-        out[o["Id"]] = {"left": left, "active": active}
+        left_with = lambda role: list({r["ContactId"]: person(r) for r in both if r["Role"] == role and gone(r)}.values())
+        out[o["Id"]] = {
+            "left": left_with("Champion"),
+            "active": [person(r) for r in on_renewal if r["Role"] == "Champion" and not gone(r)],
+            "buyers_left": left_with("Economic Buyer"),
+            "contacts": list({r["ContactId"]: person(r) for r in on_renewal if not gone(r)}.values()),
+        }
     return out
 
 
 def _context_for(o: dict, acc_ctx: dict, champs: dict) -> dict:
-    c = champs.get(o["Id"], {"left": [], "active": []})
-    return {**acc_ctx[o["AccountId"]], "champions_left": c["left"], "active_champions": c["active"]}
+    c = champs.get(o["Id"], {"left": [], "active": [], "buyers_left": [], "contacts": None})
+    return {**acc_ctx[o["AccountId"]], "champions_left": c["left"], "active_champions": c["active"],
+            "buyers_left": c["buyers_left"], "active_contacts": c["contacts"]}
 
 
 def _disagreement(rep_status: str, b: str):

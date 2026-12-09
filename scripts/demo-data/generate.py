@@ -302,8 +302,8 @@ def add_contact_roles(rng, accounts, contacts, opps, renewals):
         champ = next((c for c in cons.get(acc, []) if c.get("_is_champ")), None)
         admin = first(acc, "Admin")
         champion_gone = champ is not None and champ.get("Left_Company__c") == "true"
-        if r.get("_open") and champion_gone:
-            add(r, admin, "Admin", primary=True)  # all the rep has left on the renewal
+        if r.get("_open") and (champion_gone or "ONE_CONTACT" in acc_by_id[acc].get("_acc_signals", ())):
+            add(r, admin, "Admin", primary=True)  # the only person the rep is working with on the renewal
             continue
         add(r, champ, "Champion", primary=True)
         add(r, first(acc, "Economic Buyer"), "Economic Buyer")
@@ -321,15 +321,16 @@ def add_contact_roles(rng, accounts, contacts, opps, renewals):
 #   strong       rep: On Track            no warning signs, plus clear strengths: high usage, a recent exec touch,
 #                                         quote out early, champion engaged, expanding
 #   downsell     rep: At Risk - Downsell  DOWNSELL + LOW_USAGE (+ maybe ESCALATIONS)
-#   delayed      rep: At Risk - Delayed   SLIPPING + CHAMPION_LEFT + GONE_QUIET
+#   delayed      rep: At Risk - Delayed   SLIPPING + (CHAMPION_LEFT or BUYER_LEFT) + GONE_QUIET
 #   hidden       rep: On Track            2-3 account warning signs the rep isn't reflecting
-#   watch        rep: On Track            one moderate warning sign (lands in the Watch band)
+#   watch        rep: On Track            one or two moderate warning signs (lands in the Watch band)
 #   false_alarm  rep: At Risk - Delayed   no warning signs (flag not backed by evidence)
 #
 # The answer key records exactly which signals each open renewal carries, so the agent can be checked against it.
 # ---------------------------------------------------------------------------
 SIGNAL_POINTS = {"PAST_DUE": 30, "SLIPPING": 20, "DOWNSELL": 20, "LOW_USAGE": 20,
-                 "CHAMPION_LEFT": 15, "ESCALATIONS": 15, "GONE_QUIET": 10, "STALLED": 10}
+                 "CHAMPION_LEFT": 15, "BUYER_LEFT": 15, "ESCALATIONS": 15, "GONE_QUIET": 10, "STALLED": 10,
+                 "USAGE_FALLING": 10, "ONE_CONTACT": 10}
 SCENARIO_W = [("healthy", 33), ("strong", 12), ("watch", 10), ("downsell", 12), ("delayed", 10), ("hidden", 13), ("false_alarm", 10)]
 # Renewals due this quarter or next (or past due) cycle through every scenario, so both quarters show each case.
 IN_SCOPE_CYCLE = ["delayed", "strong", "hidden", "healthy", "downsell", "false_alarm", "watch", "hidden", "strong"]
@@ -391,22 +392,36 @@ def plant_risk(rng, today, accounts, contacts, renewals):
     for acc_id in accs:
         if any(in_scope(r) for r in open_by_acc[acc_id]):
             acc_by_id[acc_id]["_scenario"] = IN_SCOPE_CYCLE[i % len(IN_SCOPE_CYCLE)]
+            acc_by_id[acc_id]["_in_scope"] = True
             i += 1
         else:
             acc_by_id[acc_id]["_scenario"] = wchoice(rng, SCENARIO_W)
 
-    # 2. Decide the account-level signals for each scenario
+    # 2. Decide the account-level signals for each scenario. Accounts renewing this quarter or next take the
+    #    variants in turn, so the demo shows each one; the rest pick at random.
+    turn = {}
+    has_buyer = {c["Account.Demo_External_Id__c"] for c in contacts if c["_role"] == "Economic Buyer"}
+    def variant(sc, options):
+        if a["Demo_External_Id__c"] not in has_buyer:  # can't lose an economic buyer the account never had
+            options = [o for o in options if "BUYER_LEFT" not in o]
+        pick = rng.choice(options)
+        if not a.get("_in_scope"):
+            return pick
+        turn[sc] = turn.get(sc, -1) + 1
+        return options[turn[sc] % len(options)]
     for a in accounts:
         sc = a.get("_scenario")
         sig = set()
         if sc == "downsell":
             sig = {"LOW_USAGE"} | ({"ESCALATIONS"} if rng.random() < 0.5 else set())
-        elif sc == "delayed":
-            sig = {"CHAMPION_LEFT", "GONE_QUIET"}
+        elif sc == "delayed":  # the person driving the renewal left: the champion, or the economic buyer
+            sig = variant(sc, [{"BUYER_LEFT", "GONE_QUIET"}, {"CHAMPION_LEFT", "GONE_QUIET"}])
         elif sc == "hidden":
-            sig = rng.choice([{"ESCALATIONS", "LOW_USAGE", "GONE_QUIET"}, {"CHAMPION_LEFT", "ESCALATIONS", "GONE_QUIET"}])
+            sig = variant(sc, [{"ESCALATIONS", "LOW_USAGE", "GONE_QUIET"}, {"BUYER_LEFT", "ESCALATIONS", "LOW_USAGE"},
+                               {"CHAMPION_LEFT", "ESCALATIONS", "GONE_QUIET"}])
         elif sc == "watch":
-            sig = rng.choice([{"LOW_USAGE"}, {"ESCALATIONS", "GONE_QUIET"}, {"CHAMPION_LEFT"}, {"GONE_QUIET", "ESCALATIONS"}])
+            sig = variant(sc, [{"ONE_CONTACT", "GONE_QUIET"}, {"LOW_USAGE"}, {"ESCALATIONS", "GONE_QUIET"},
+                               {"CHAMPION_LEFT"}, {"BUYER_LEFT", "GONE_QUIET"}])
         a["_acc_signals"] = sig
 
     # 3. Fill in the open renewals (rep status, amount, close date, stage) per scenario
@@ -454,11 +469,16 @@ def plant_risk(rng, today, accounts, contacts, renewals):
         # Champion: the contact whose title maps to the Champion role (else the first contact)
         cons = con_by_acc.get(acc_id, [])
         champ = next((c for c in cons if c["_role"] == "Champion"), cons[0] if cons else None)
+        # the Economic Buyer named on deals (same pick as add_contact_roles)
+        buyer = next((c for c in cons if c["_role"] == "Economic Buyer" and c is not champ), None)
+        if buyer is None:
+            sig.discard("BUYER_LEFT")  # no economic buyer to lose
         for c in cons:
             c["_is_champ"] = c is champ
-            # noise: a non-champion occasionally leaves (must NOT trigger CHAMPION_LEFT)
+            # noise: someone else occasionally leaves (must NOT trigger CHAMPION_LEFT or BUYER_LEFT)
             c["Left_Company__c"] = "true" if (c is champ and "CHAMPION_LEFT" in sig) or (
-                c is not champ and rng.random() < 0.06) else "false"
+                c is buyer and "BUYER_LEFT" in sig) or (
+                c is not champ and c is not buyer and rng.random() < 0.06) else "false"
         if not is_customer:
             continue
         # Cases: history for everyone (closed, any priority) + routine open low/medium noise
@@ -505,6 +525,9 @@ def plant_risk(rng, today, accounts, contacts, renewals):
                 sig.add("DOWNSELL")
             if (due - today).days <= 60 and r["StageName"] in EARLY_RENEWAL_STAGES:
                 sig.add("STALLED")
+            u30, u180 = a.get("License_Utilization_30d__c"), a.get("License_Utilization_180d__c")
+            if u30 not in ("", None) and u180 not in ("", None) and u30 <= u180 - 15:
+                sig.add("USAGE_FALLING")  # follows from the usage trend, planted or not
             score = sum(SIGNAL_POINTS[s] for s in sig)
             # Strengths (docs/risk-rubric.md): positive evidence, never scored
             util = a.get("License_Utilization_30d__c")
@@ -512,7 +535,8 @@ def plant_risk(rng, today, accounts, contacts, renewals):
             strengths = {name for name, yes in [
                 ("HIGH_USAGE", util != "" and util is not None and util >= 80),
                 ("RECENT_TOUCH", a.get("_newest_touch") is not None and a["_newest_touch"] <= 14),
-                ("CHAMPION_ENGAGED", champ is not None and champ["Left_Company__c"] == "false"),
+                ("CHAMPION_ENGAGED", champ is not None and champ["Left_Company__c"] == "false"
+                 and "ONE_CONTACT" not in sig),
                 ("QUOTE_OUT", r["StageName"] in ("Renewal Quote", "Negotiation")),
                 ("EXPANDING", r["Amount"] >= 1.05 * r["_prior"]),
             ] if yes}
@@ -542,7 +566,8 @@ def set_usage(rng, a, sig, is_customer):
     """30-day usage decides the score. The trend behind it varies:
        LOW_USAGE  falling from healthy levels (most), or low all along
        strong     high and rising
-       others     steady, plus decoys: a dip that's still 50%+ now, or a recovery from a low 180-day average"""
+       others     steady, plus a dip that's still 50%+ now (USAGE_FALLING but not LOW_USAGE), and a decoy:
+                  a recovery from a low 180-day average (neither fires)"""
     clamp = lambda x: max(5, min(99, x))
     if not is_customer:
         u30 = u90 = u180 = ""
@@ -559,7 +584,7 @@ def set_usage(rng, a, sig, is_customer):
         u180 = clamp(u90 - rng.randint(3, 10))
     else:
         x = rng.random()
-        if x < 0.15:    # decoy: dipping, but still 50%+ over 30 days, so no LOW_USAGE
+        if x < 0.15:    # dipping: still 50%+ over 30 days (no LOW_USAGE), but USAGE_FALLING fires
             u30 = rng.randint(52, 62)
             u90, u180 = clamp(u30 + rng.randint(8, 14)), clamp(u30 + rng.randint(16, 26))
         elif x < 0.25:  # decoy: recovered after a slow rollout; the low 180-day average doesn't count

@@ -4,7 +4,7 @@
   Manager      the same, for every rep on their team, grouped by rep
   CRO + RevOps totals per quarter, hidden-risk $, what changed, the top 3 at-risk renewals,
                and the On Track examples (code picks them in risk.on_track_picks)
-  CS leader    only what CS can fix: renewals with low usage or open escalations
+  CS leader    only what CS can fix: renewals with low or falling usage, or open escalations
 
 Reps and managers come from config/team.json in the demo, or from the record owner and the
 owner's manager in a real org.
@@ -13,7 +13,7 @@ import json
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-CS_SIGNALS = {"LOW_USAGE", "ESCALATIONS"}
+CS_SIGNALS = {"LOW_USAGE", "USAGE_FALLING", "ESCALATIONS"}
 QUARTERS = {"this_quarter": "This quarter", "next_quarter": "Next quarter"}
 
 

@@ -120,8 +120,30 @@ def test_on_track_picks():
 
 def test_usage_scores_on_30_days_and_shows_the_trend():
     falling = {"utilization": 31, "usage_90d": 45, "usage_180d": 62}
-    [s] = score_renewal(opp(), {**HEALTHY_CTX, **falling}, AS_OF)
-    assert s.code == "LOW_USAGE"
-    assert s.detail == "Only 31% of licenses in use over the last 30 days (90 days: 45%, 180 days: 62%)"
+    low = next(s for s in score_renewal(opp(), {**HEALTHY_CTX, **falling}, AS_OF) if s.code == "LOW_USAGE")
+    assert low.detail == "Only 31% of licenses in use over the last 30 days (90 days: 45%, 180 days: 62%)"
     # a low 180-day average doesn't count if the last 30 days are fine
     assert codes(opp(), {"utilization": 70, "usage_90d": 40, "usage_180d": 30}) == set()
+
+
+# ---- v3 step 1: falling usage, economic buyer left, only one contact ----
+PERSON = {"Name": "Ava Kim", "Title": "Platform Administrator"}
+
+
+def test_usage_falling_needs_a_15_point_drop():
+    assert codes(opp(), {"utilization": 65, "usage_180d": 80}) == {"USAGE_FALLING"}
+    assert codes(opp(), {"utilization": 66, "usage_180d": 80}) == set()
+    assert codes(opp(), {"utilization": 30, "usage_180d": 59}) == {"LOW_USAGE", "USAGE_FALLING"}
+    assert codes(opp(), {"utilization": 65, "usage_180d": None}) == set()
+
+
+def test_buyer_left():
+    assert codes(opp(), {"buyers_left": [{"Name": "Lena Varga", "Title": "CFO"}]}) == {"BUYER_LEFT"}
+
+
+def test_one_contact_unless_the_champion_left():
+    assert codes(opp(), {"active_contacts": [PERSON]}) == {"ONE_CONTACT"}
+    assert codes(opp(), {"active_contacts": []}) == {"ONE_CONTACT"}
+    assert codes(opp(), {"active_contacts": [PERSON, CHAMP]}) == set()
+    # the champion leaving is what left one contact: that's CHAMPION_LEFT, not counted twice
+    assert codes(opp(), {"active_contacts": [PERSON], "champions_left": [CHAMP]}) == {"CHAMPION_LEFT"}

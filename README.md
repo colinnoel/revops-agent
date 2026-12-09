@@ -101,6 +101,8 @@ Each open renewal starts at 0. Each warning sign adds points: **40+ is At Risk, 
 | Close date after renewal date | 20 | | Open High-priority case | 15 |
 | Downsell of 10% or more | 20 | | No activity in 30 days | 10 |
 | Under 50% license use (last 30 days) | 20 | | Stalled in an early stage | 10 |
+| Economic buyer left | 15 | | Usage down 15+ points vs. 180 days | 10 |
+| | | | Only one contact on the renewal | 10 |
 
 **Strengths** work the other way: high license use (80%+), a touch in the last 14 days, the champion still on the deal, the quote out, and expansion of 5% or more. They never change the score. They show *why* a renewal is on track, so each quarter can show up to two clean On Track examples (no warning signs, the rep agrees, and at least 3 strengths), picked by code.
 
@@ -123,7 +125,7 @@ The data isn't just random. Each account is given a scenario (healthy, strong, w
 
 The generator also writes an **answer key**, so accuracy is tested, not assumed:
 
-- **57 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly (warning signs, strengths and On Track picks), and prove each check catches the mistake it's meant to catch.
+- **60 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly (warning signs, strengths and On Track picks), and prove each check catches the mistake it's meant to catch.
 - **An answer eval** asks Claude the actual business question several times and grades each written answer in plain code. It checks the right deals at the right risk level, every rep vs. data gap flagged, and no made-up numbers, accounts, or case numbers. **Latest: 4/4 passed.**
 - **A delivery eval** runs the full v2 delivery several times and grades everything the agent would send. **Latest: routing 9/9, Slack messages 16/16, customer emails 14/14.**
 
@@ -138,7 +140,7 @@ Every demo record is tagged `Data_Source__c = 'Demo Data'`, so the whole dataset
 | ✅ **v1** | Renewal risk from Salesforce, on demand in Claude Code |
 | ✅ **Proactive brief** | Flags what changed, fact-checks itself, and can run on a daily schedule (`brief/schedule.sh`) |
 | ✅ **v2** | Routed to the right people in Slack (rep, manager, CRO + RevOps, CS leader), with customer outreach drafted in Gmail |
-| 🔜 **v3** | More ways to predict risk: acquisitions, layoffs and new executives from a data provider, falling usage, the economic buyer leaving, single-threaded deals, and a check of the weights against outcomes ([plan](docs/plan-v3.md)) |
+| 🔜 **v3** | More ways to predict risk: acquisitions, layoffs and new executives from a data provider, falling usage, the economic buyer leaving, renewals with only one contact, and a check of the weights against outcomes ([plan](docs/plan-v3.md)) |
 | 🔜 **v4** | Agentforce view inside Salesforce, reusing the same rules |
 | 💡 **Later** | Forecast integrity and pipeline health using the same approach |
 

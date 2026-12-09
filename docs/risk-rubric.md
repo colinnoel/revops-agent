@@ -16,9 +16,12 @@ Open renewal opportunities (`Type = 'Renewal'`) where either:
 | `DOWNSELL` | 20 | The expected amount is at least 10% below Prior ARR | Opportunity |
 | `LOW_USAGE` | 20 | The account used less than 50% of its licenses over the last 30 days | Account `License_Utilization_30d__c` |
 | `CHAMPION_LEFT` | 15 | A contact with the **Champion** contact role on this renewal or on the original deal has left the company | Opportunity Contact Roles + Contact `Left_Company__c` |
+| `BUYER_LEFT` | 15 | A contact with the **Economic Buyer** contact role on this renewal or on the original deal has left the company | Opportunity Contact Roles + Contact `Left_Company__c` |
 | `ESCALATIONS` | 15 | The account has at least one open High-priority case | Case |
 | `GONE_QUIET` | 10 | No completed activity on the account in the last 30 days | Task |
 | `STALLED` | 10 | The renewal is due within 60 days but is still in an early stage (Renewal Planning or Value Review), so the quote hasn't gone out | Opportunity stage |
+| `USAGE_FALLING` | 10 | 30-day usage is at least 15 points below the 180-day figure, even if it's still above 50% | Account `License_Utilization_30d__c` and `_180d__c` |
+| `ONE_CONTACT` | 10 | At most one active contact is named on the renewal. It doesn't fire when the champion leaving is the reason, because `CHAMPION_LEFT` already covers that | Opportunity Contact Roles |
 
 **Usage windows:** each account has license utilization over the last 30, 90 and 180 days. Only the 30-day figure is scored, because it's the current state. The 90- and 180-day figures appear next to it so a reader can tell a falling account (31% now, 62% six months ago) from one that has been low all along, or one that's recovering.
 

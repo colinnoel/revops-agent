@@ -32,7 +32,7 @@ Then "*What changed:*" bullets (or "No changes since the last brief", or "First 
 Then "*Top 3 at risk:*" one bullet each: "<url|Account> · $ARR · rep · one-phrase reason".
 If on_track is not empty, end with "*On track:*" one bullet each: "🟢 <url|Account> · $ARR · renews <date> · <its strengths, a few words each>".
 Show only the renewals in on_track; never pick others.""",
-    "cs_leader": """Reader: {reader}, VP Customer Success. Only what CS can fix: low license usage and open escalations.
+    "cs_leader": """Reader: {reader}, VP Customer Success. Only what CS can fix: low or falling license usage and open escalations.
 Open with one bold line: how many accounts need CS help. Then one bullet per renewal:
 "<url|Account> · renews <date> · <usage % and/or case numbers>", then "_Do:_ <the CS action>".""",
 }

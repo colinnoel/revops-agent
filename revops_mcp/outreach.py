@@ -20,12 +20,18 @@ THEMES = [
                     "and offer a short call to walk through the fix plan and timeline."),
     ("CHAMPION_LEFT", "{former} has moved on. Introduce yourself as their point of contact, and ask for 20 minutes "
                       "to understand their priorities for the coming year."),
+    ("BUYER_LEFT", "Since {buyer} has moved on, ask who now looks after decisions about the product, and offer a "
+                   "short introduction call with them."),
     ("LOW_USAGE", "Offer a free adoption session to help more of their team get value from the product."),
+    ("USAGE_FALLING", "Offer a short refresher session for their team, and ask whether anything has changed in how "
+                      "they work."),
     ("DOWNSELL", "Offer a value review before the renewal: what's working, what isn't, and what they need."),
     ("PAST_DUE", "Their renewal date has passed. Politely confirm the renewal timeline and next steps."),
     ("SLIPPING", "Confirm the renewal timeline and the next steps to get it done before the renewal date."),
     ("STALLED", "Suggest a short call to plan the renewal together."),
     ("GONE_QUIET", "Check in: it's been a while, and you'd like to hear how things are going."),
+    ("ONE_CONTACT", "Ask whether anyone else on their team should join the next check-in, so you can support "
+                        "everyone who relies on the product."),
 ]
 SENIORITY = [r"\b(chief|ceo|cfo|cro|cto|coo|cio|president)\b", r"\b(svp|evp|vp|vice president)\b",
              r"\bhead of\b", r"\bdirector\b", r"\bmanager\b"]
@@ -62,6 +68,8 @@ def plan(sf, results: dict, team: dict) -> list[dict]:
     contacts, cases = {}, {}
     champion_ids = {r["ContactId"] for r in sf.query(
         f"SELECT ContactId FROM OpportunityContactRole WHERE Role = 'Champion' AND Opportunity.AccountId IN {ids}")}
+    buyer_ids = {r["ContactId"] for r in sf.query(
+        f"SELECT ContactId FROM OpportunityContactRole WHERE Role = 'Economic Buyer' AND Opportunity.AccountId IN {ids}")}
     for c in sf.query(f"SELECT Id, AccountId, Name, FirstName, Title, Email, Left_Company__c "
                       f"FROM Contact WHERE AccountId IN {ids}"):
         c["is_champion"] = c["Id"] in champion_ids
@@ -79,6 +87,8 @@ def plan(sf, results: dict, team: dict) -> list[dict]:
         former = [c for c in contacts.get(acc, []) if c["is_champion"] and c.get("Left_Company__c")]
         fill = {"cases": ", ".join(f"(case #{c['CaseNumber']}: {c['Subject']})" for c in cases.get(acc, [])),
                 "former": former[0]["Name"] if former else "Their previous main contact"}
+        buyers = [c for c in contacts.get(acc, []) if c["Id"] in buyer_ids and c.get("Left_Company__c")]
+        fill["buyer"] = buyers[0]["Name"] if buyers else "their previous decision-maker"
         points = [text.format(**fill) for code, text in THEMES if code in codes][:2]
         plans.append({
             "account_id": acc, "account": rs[0]["account"], "rep": rs[0]["rep"], "renewal_date": rs[0]["renewal_date"],
