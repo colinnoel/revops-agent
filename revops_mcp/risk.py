@@ -165,7 +165,8 @@ def _row(sf, o, signals):
         "stage": o["StageName"], "prior_arr": o["Prior_ARR__c"], "expected_amount": o["Amount"],
         "rep_status": o["Renewal_Status__c"], "score": score, "band": b,
         "signals": [asdict(s) for s in signals], "rep_vs_evidence": _disagreement(o["Renewal_Status__c"], b),
-        "salesforce_id": o["Id"], "demo_id": o.get("Demo_External_Id__c"), "url": sf.record_url(o["Id"]),
+        "salesforce_id": o["Id"], "account_id": o["AccountId"], "demo_id": o.get("Demo_External_Id__c"),
+        "url": sf.record_url(o["Id"]),
     }
 
 

@@ -50,3 +50,6 @@ __pycache__/
 
 # Answer eval outputs (regenerate with evals/run_answer_eval.py)
 evals/results/
+
+# Generated briefs and change-tracking state (brief/run_brief.py)
+briefs/

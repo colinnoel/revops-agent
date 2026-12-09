@@ -50,6 +50,14 @@ Asking *"Which renewals are at risk this quarter and why?"* against the demo org
 
 The biggest risk of the quarter was marked On Track by the rep, and one "At Risk" flag had no evidence behind it at all. Both are exactly what a leader wants to know about.
 
+### The proactive brief
+
+Nobody has to ask. The brief opens with **what changed since the last one**, worked out in code, then covers this quarter and next. It's **fact-checked against live Salesforce data before delivery**, and a brief that fails isn't passed on.
+
+See a real one: [docs/sample-brief.md](docs/sample-brief.md). It shows the brief catching an account that slipped to At Risk overnight, with a $54K renewal the rep still had marked On Track.
+
+Run it yourself with one command: `brief/demo.sh` (about a minute and $0.20). It simulates an overnight change, produces the brief, and puts everything back.
+
 ---
 
 ## How it works
@@ -104,8 +112,8 @@ Every demo record is tagged `Data_Source__c = 'Demo Data'`, so the whole dataset
 | | |
 |---|---|
 | ✅ **v1** | Renewal risk from Salesforce, on demand in Claude Code |
-| 🔜 **Next** | Runs on a schedule and delivers the brief without being asked |
-| 🔜 **v2** | Slack digest for sales leaders, plus Gmail drafts for follow-ups |
+| ✅ **Proactive brief** | Flags what changed, fact-checks itself, and can run on a daily schedule (`brief/schedule.sh`) |
+| 🔜 **v2** | Routed to the right people: reps get their own deals, managers their team, CRO + RevOps the totals, the CS leader usage and escalations. Delivered via Slack and Gmail drafts |
 | 🔜 **v3** | Agentforce view inside Salesforce, reusing the same rules |
 | 💡 **Later** | Forecast integrity and pipeline health using the same approach |
 
@@ -141,6 +149,7 @@ The defaults point to an org with the alias `revops-demo`. Set `REVOPS_ORG` in `
 |---|---|
 | `revops_mcp/` | The MCP server: Salesforce access, risk scoring, answer grader, tests |
 | `evals/` | Answer eval: asks Claude the question and grades the written answers |
+| `brief/` | The proactive brief: runner, one-command demo, optional daily schedule |
 | `scripts/demo-data/` | Demo data generator, answer key, and wipe script |
 | `force-app/` | Salesforce custom fields and permission set |
 | `docs/` | Risk rubric and v1 plan |

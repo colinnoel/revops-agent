@@ -38,6 +38,11 @@ Use this layout every time:
 - Tests: `uv run --project revops_mcp pytest revops_mcp/tests`. The live-org tests use whatever date the demo data was loaded with (`scripts/demo-data/out/loaded_as_of.txt`).
 - Answer eval: `uv run --project revops_mcp python evals/run_answer_eval.py` asks Claude the business question several times and grades each written answer against the answer key (`revops_mcp/grader.py`). It costs about $0.25 a run.
 
+## Proactive brief (`brief/`)
+- `uv run --project revops_mcp python brief/run_brief.py`: today's brief, with what changed, this quarter and next, and a fact-check before delivery. Saved in `briefs/` (gitignored).
+- `brief/demo.sh`: one-command proof. It sets a baseline, simulates an overnight change, produces the brief, and undoes the change. `--update-sample` refreshes `docs/sample-brief.md`.
+- `brief/schedule.sh install|status|run-now|uninstall`: optional daily run on this Mac. Not installed; the user doesn't want it on.
+
 ## Demo data
 - `python3 scripts/demo-data/generate.py` deletes the tagged records, regenerates them as of today (or `--as-of YYYY-MM-DD`), reloads them, and writes `out/answer_key.csv` (the expected risk signals for each open renewal) and `out/loaded_as_of.txt`. Seed 42. Reload when the data gets stale, because activity dates are relative to the load date.
 - `python3 scripts/demo-data/wipe.py` deletes the tagged records only. Never bulk-delete untagged records.
