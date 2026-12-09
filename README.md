@@ -118,14 +118,14 @@ This runs against a real Salesforce Developer org, seeded to look like a B2B Saa
 - **Two opportunity record types**, each with its own stages and page layout:
   - **New Sale** (120): Discovery, Evaluation, Proposal, Negotiation
   - **Renewal** (52, one for every closed-won deal): Renewal Planning, Value Review, Renewal Quote, Negotiation
-- **397 contact roles** showing who was on each deal. The Champion on the original sale is the person to watch: when they leave, the renewal is left with only the customer's admin.
-- **93 support cases** and **165 activities**, plus a fictional sales team (4 reps, 2 managers, a CRO, and a CS leader) to route to
+- **394 contact roles** showing who was on each deal. The Champion on the original sale is the person to watch: when they leave, the renewal is left with only the customer's admin.
+- **92 support cases** and **175 activities**, including **11 account events** from a stand-in data provider (acquisitions, layoffs, new executives, funding), with each acquirer linked as the Parent Account, plus a fictional sales team (4 reps, 2 managers, a CRO, and a CS leader) to route to
 
-The data isn't just random. Each account is given a scenario (healthy, strong, watch, downsell, delayed, hidden risk, or false alarm), and the matching evidence is planted in Salesforce. That includes decoys the agent should ignore, like closed escalations and non-champions who left.
+The data isn't just random. Each account is given a scenario (healthy, strong, watch, downsell, delayed, hidden risk, acquired, or false alarm), and the matching evidence is planted in Salesforce. That includes decoys the agent should ignore, like closed escalations and non-champions who left.
 
 The generator also writes an **answer key**, so accuracy is tested, not assumed:
 
-- **60 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly (warning signs, strengths and On Track picks), and prove each check catches the mistake it's meant to catch.
+- **62 automated tests** check every rule at its edges, confirm the live org matches the answer key exactly (warning signs, strengths and On Track picks), and prove each check catches the mistake it's meant to catch.
 - **An answer eval** asks Claude the actual business question several times and grades each written answer in plain code. It checks the right deals at the right risk level, every rep vs. data gap flagged, and no made-up numbers, accounts, or case numbers. **Latest: 4/4 passed.**
 - **A delivery eval** runs the full v2 delivery several times and grades everything the agent would send. **Latest: routing 9/9, Slack messages 16/16, customer emails 14/14.**
 

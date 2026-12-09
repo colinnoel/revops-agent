@@ -34,6 +34,9 @@ QUIET_DAYS = 30
 STALLED_DAYS = 60
 EARLY_STAGES = ("Renewal Planning", "Value Review")  # before the renewal quote goes out
 DEMO_FILTER = "Data_Source__c = 'Demo Data'"
+# Data provider alerts (Task Type 'Account Event') are news about the company, not contact with the customer:
+# they never count as activity (GONE_QUIET, RECENT_TOUCH). SOQL's != keeps Tasks with no Type.
+NOT_AN_EVENT = "Type != 'Account Event'"
 USAGE_WINDOWS = (30, 90, 180)  # License_Utilization_<n>d__c; 30 days is the one that's scored
 
 # ---- Strengths: positive evidence, shown but not scored (docs/risk-rubric.md) ----
@@ -212,7 +215,7 @@ def _account_context(sf: Salesforce, opps: list[dict], as_of: dt.date) -> dict:
         ctx[c["AccountId"]]["escalations"].append(c)
     # Newest completed task per account (Task.ActivityDate can't be MAX()-ed in SOQL, so sort and take the first)
     since = as_of - dt.timedelta(days=365)
-    for t in sf.query(f"SELECT AccountId, ActivityDate, Subject FROM Task WHERE Status = 'Completed' "
+    for t in sf.query(f"SELECT AccountId, ActivityDate, Subject FROM Task WHERE Status = 'Completed' AND {NOT_AN_EVENT} "
                       f"AND ActivityDate >= {since.isoformat()} AND ActivityDate <= {as_of.isoformat()} "
                       f"AND AccountId IN {soql_ids(acc_ids)} ORDER BY ActivityDate DESC, Subject"):
         if ctx[t["AccountId"]]["last_activity"] is None:
@@ -377,7 +380,14 @@ def renewal_detail(sf: Salesforce, ref: str, as_of: dt.date | None = None, demo_
         "open_cases": sf.query(f"SELECT CaseNumber, Subject, Priority, Status, CreatedDate FROM Case "
                                f"WHERE AccountId = {soql_str(acc)} AND IsClosed = false ORDER BY Priority, CreatedDate"),
         "recent_activity": sf.query(f"SELECT Subject, Status, ActivityDate FROM Task WHERE AccountId = {soql_str(acc)} "
-                                    f"AND ActivityDate <= {as_of.isoformat()} ORDER BY ActivityDate DESC LIMIT 5"),
+                                    f"AND {NOT_AN_EVENT} AND ActivityDate <= {as_of.isoformat()} "
+                                    "ORDER BY ActivityDate DESC LIMIT 5"),
+        # data provider alerts from the last two years (acquired, layoffs, new executive, funding)
+        "account_events": sf.query(f"SELECT Subject, Event_Type__c, ActivityDate, Description FROM Task "
+                                   f"WHERE AccountId = {soql_str(acc)} AND Type = 'Account Event' "
+                                   f"AND ActivityDate <= {as_of.isoformat()} "
+                                   f"AND ActivityDate >= {(as_of - dt.timedelta(days=730)).isoformat()} "
+                                   "ORDER BY ActivityDate DESC"),
         "contact_roles": [
             {"deal": "this renewal" if r["OpportunityId"] == o["Id"] else "original deal", "role": r["Role"],
              "name": r["Contact"]["Name"], "title": r["Contact"]["Title"],

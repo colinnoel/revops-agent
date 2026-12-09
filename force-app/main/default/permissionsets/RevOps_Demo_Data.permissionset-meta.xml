@@ -21,6 +21,8 @@
     <fieldPermissions><editable>true</editable><field>Contact.Left_Company__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Case.Data_Source__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Task.Data_Source__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Task.Event_Type__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Task.Type</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Event.Data_Source__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Account.Demo_Rep__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>false</editable><field>OpportunityContactRole.Contact_Status__c</field><readable>true</readable></fieldPermissions>

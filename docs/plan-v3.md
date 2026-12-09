@@ -61,8 +61,17 @@ The point values are set by hand, and v3 adds 6 signals. Without a check, too ma
 ## Steps
 
 1. ✅ **Usage, buyer and contact signals:** `USAGE_FALLING`, `BUYER_LEFT` and `ONE_CONTACT`. They need no new data, only scoring, answer key, tests and rubric updates.
-2. **Account Events in Salesforce:** the Task Type value, `Event_Type__c`, and the generator acting as the provider (events, Parent Account, answer key).
-3. **Score the events:** `ACQUIRED`, `LAYOFFS`, `NEW_EXEC` and the two strengths. Exclude event Tasks from activity, and add the event-specific Do steps and customer emails.
+2. ✅ **Account Events in Salesforce:** the Task Type value, `Event_Type__c`, and the generator acting as the provider (events, Parent Account, answer key).
+3. **Score the events:** `ACQUIRED`, `LAYOFFS`, `NEW_EXEC` and the two strengths, plus the event-specific Do steps and customer emails. Already done in step 2: event Tasks are excluded from activity (`risk.NOT_AN_EVENT`, guarded by a test), and `get_renewal_detail` lists them as `account_events`. What's left:
+   - **Scoring (`risk.py`):** read Account Event Tasks per account in `_account_context`, then add the three signals and two strengths, with the event's subject and date in the detail. Windows are counted back from the as-of date: 12 months for Acquired, Funding and Made Acquisition; 6 months for Layoffs and New Executive.
+   - **Answer key (`generate.py`):** turn the `events` column into signals and strengths using the same windows.
+   - **Expect these changes in the demo data:**
+     - Summit Ash Outfitters ($440.5K, renews Jan 2, acquired Feb 2026, rep says On Track) becomes At Risk with ⚠️ hidden risk. This is the headline example.
+     - Nettlefield's acquisition is 14 months old, so it must not fire.
+     - Zephyr and Clearwater gain `NEW_EXEC`; Evergale and Yellowpine gain `LAYOFFS`.
+     - Orchard, Ember Software and Meridian gain a strength.
+   - **Emails (`outreach.py`):** Acquired: congratulate them and offer to help the new team get set up. Layoffs: no talking point and never mention it; the rep handles it personally. New Executive: offer to introduce yourself to the new leader.
+   - **Docs:** add the signals to `docs/risk-rubric.md`, the README rubric table and `CLAUDE.md`, then run the tests and both evals.
 4. **Outcome check:** the closed-renewal history and the per-signal report.
 5. **Evals and demo:**
    - Update the answer eval and delivery eval.

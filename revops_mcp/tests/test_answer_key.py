@@ -113,3 +113,22 @@ def test_on_track_picks_match(sf, key, period):
     want = {k["account"] for k in key.values() if k[f"on_track_pick_{period}"] == "yes"}
     assert {p["account"] for p in res["on_track"]} == want
     assert want, "the demo data should show at least one On Track example each quarter"
+
+
+def test_account_events_match_the_key(sf, key):
+    """The data provider alerts in the org are exactly the ones the generator planted."""
+    got = {}
+    for t in sf.query("SELECT Account.Name, Event_Type__c, ActivityDate FROM Task WHERE Type = 'Account Event' "
+                      "AND Data_Source__c = 'Demo Data'"):
+        got.setdefault(t["Account"]["Name"], set()).add(f"{t['Event_Type__c']}@{t['ActivityDate']}")
+    want = {}
+    for k in key.values():
+        if k["events"]:
+            want.setdefault(k["account"], set()).update(k["events"].split(";"))
+    assert {a: e for a, e in got.items() if a in want} == want
+
+
+def test_acquired_accounts_have_the_acquirer_as_parent(sf):
+    for t in sf.query("SELECT Account.Parent.Name, Subject FROM Task WHERE Type = 'Account Event' "
+                      "AND Event_Type__c = 'Acquired' AND Data_Source__c = 'Demo Data'"):
+        assert t["Subject"] == f"Acquired by {t['Account']['Parent']['Name']}"

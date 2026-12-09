@@ -253,8 +253,77 @@ def build(seed, today):
         renewals.append(base)
 
     cases, tasks, answer_key = plant_risk(random.Random(seed + 1), today, accounts, contacts, renewals)
+    parents, event_tasks = plant_events(random.Random(seed + 3), today, accounts)
+    tasks += event_tasks
+    events_by_acc = {}
+    for t in event_tasks:
+        events_by_acc.setdefault(t["_acc"], []).append(f"{t['Event_Type__c']}@{t['ActivityDate']}")
+    acc_of = {r["Demo_External_Id__c"]: r["Account.Demo_External_Id__c"] for r in renewals}
+    for k in answer_key:
+        k["events"] = ";".join(sorted(events_by_acc.get(acc_of[k["renewal_id"]], [])))
     roles = add_contact_roles(random.Random(seed + 2), accounts, contacts, opps, renewals)
-    return accounts, contacts, opps, renewals, roles, cases, tasks, answer_key
+    return accounts, parents, contacts, opps, renewals, roles, cases, tasks, answer_key
+
+
+# ---------------------------------------------------------------------------
+# Account Events: this plays the data provider (ZoomInfo, D&B, Clay...). In a real org the provider's
+# integration writes the same thing: a Task with Type 'Account Event' and Event_Type__c on the account,
+# and, for an acquisition, the acquirer as the Parent Account.
+# ---------------------------------------------------------------------------
+ACQUIRERS = ["Halvorsen Group", "Brightwater Holdings", "Corvane Industries", "Tallis Capital Partners",
+             "Ostrander Global", "Kellerman Holdings"]
+ACQUIRED_TARGETS = ["Pivotline Analytics", "Quillmark Data", "Ridgeway Software", "Sparrowhawk Labs"]
+NEW_EXEC_TITLES = ["CFO", "CRO", "CIO"]
+FUNDING_ROUNDS = ["Series B", "Series C", "Series D", "growth equity"]
+
+
+def plant_events(rng, today, accounts):
+    """Events per scenario, so each one tells a consistent story:
+       acquired     Acquired 1-11 months ago (the acquirer becomes the Parent Account)
+       downsell     Layoffs 1-5 months ago (most)
+       delayed      New Executive 5-25 days ago (half). These accounts have gone quiet, so if alerts ever counted
+                    as customer activity, GONE_QUIET would wrongly disappear and the answer-key test would fail
+       strong       Funding or Made Acquisition (some): strengths, not risks
+       healthy      decoy: the first healthy customer was acquired 14-30 months ago, outside the 12-month window"""
+    parents, tasks = [], []
+    used = iter(rng.sample(ACQUIRERS, len(ACQUIRERS)))
+
+    def event(a, kind, months_ago, subject):
+        when = today - dt.timedelta(days=int(months_ago * 30.4))
+        slug = subject.lower().replace(" ", "-").replace(":", "").replace("%", "pct")
+        tasks.append({"_acc": a["Demo_External_Id__c"], "Subject": subject, "Type": "Account Event",
+                      "Event_Type__c": kind, "Status": "Completed", "Priority": "Normal",
+                      "ActivityDate": when.isoformat(), "Data_Source__c": TAG,
+                      "Description": f"Data provider alert (demo). Source: https://news.example.com/{a['_slug']}/{slug}"})
+
+    def acquired(a, months_ago):
+        name = next(used, None)
+        if name is None:
+            return
+        pid = f"DEMO-PAR-{len(parents) + 1:03d}"
+        parents.append({"Demo_External_Id__c": pid, "Name": name, "Type": "Other", "Data_Source__c": TAG,
+                        "Website": f"https://www.{name.lower().replace(' ', '')}.example.com"})
+        a["Parent.Demo_External_Id__c"] = pid
+        event(a, "Acquired", months_ago, f"Acquired by {name}")
+
+    decoy = next((a for a in accounts if a.get("_scenario") == "healthy"), None)
+    for a in accounts:
+        a.setdefault("Parent.Demo_External_Id__c", "")
+        sc, x = a.get("_scenario"), rng.random()
+        if sc == "acquired":
+            acquired(a, rng.randint(1, 11))
+        elif sc == "downsell" and x < 0.7:
+            event(a, "Layoffs", rng.randint(1, 5), f"Announced layoffs: about {rng.choice([8, 10, 12, 15, 20])}% of staff")
+        elif sc == "delayed" and x < 0.5:
+            title = rng.choice(NEW_EXEC_TITLES)
+            event(a, "New Executive", rng.randint(5, 25) / 30.4, f"New {title}: {rng.choice(FIRST)} {rng.choice(LAST)}")
+        elif sc == "strong" and x < 0.4:
+            event(a, "Funding", rng.randint(1, 11), f"Raised {rng.choice(FUNDING_ROUNDS)} funding")
+        elif sc == "strong" and x < 0.7:
+            event(a, "Made Acquisition", rng.randint(1, 11), f"Acquired {rng.choice(ACQUIRED_TARGETS)}")
+        elif a is decoy:
+            acquired(a, rng.randint(14, 30))  # decoy: an old acquisition that has settled
+    return parents, tasks
 
 
 def add_contact_roles(rng, accounts, contacts, opps, renewals):
@@ -325,16 +394,19 @@ def add_contact_roles(rng, accounts, contacts, opps, renewals):
 #   hidden       rep: On Track            2-3 account warning signs the rep isn't reflecting
 #   watch        rep: On Track            one or two moderate warning signs (lands in the Watch band)
 #   false_alarm  rep: At Risk - Delayed   no warning signs (flag not backed by evidence)
+#   acquired     rep: On Track            nothing wrong inside Salesforce, but the data provider reports the
+#                                         customer was acquired in the last 12 months (see plant_events)
 #
 # The answer key records exactly which signals each open renewal carries, so the agent can be checked against it.
 # ---------------------------------------------------------------------------
 SIGNAL_POINTS = {"PAST_DUE": 30, "SLIPPING": 20, "DOWNSELL": 20, "LOW_USAGE": 20,
                  "CHAMPION_LEFT": 15, "BUYER_LEFT": 15, "ESCALATIONS": 15, "GONE_QUIET": 10, "STALLED": 10,
                  "USAGE_FALLING": 10, "ONE_CONTACT": 10}
-SCENARIO_W = [("healthy", 33), ("strong", 12), ("watch", 10), ("downsell", 12), ("delayed", 10), ("hidden", 13), ("false_alarm", 10)]
+SCENARIO_W = [("healthy", 30), ("strong", 12), ("acquired", 4), ("watch", 10), ("downsell", 12), ("delayed", 10), ("hidden", 13), ("false_alarm", 10)]
 # Renewals due this quarter or next (or past due) cycle through every scenario, so both quarters show each case.
-IN_SCOPE_CYCLE = ["delayed", "strong", "hidden", "healthy", "downsell", "false_alarm", "watch", "hidden", "strong"]
-REP_STATUS = {"healthy": "On Track", "strong": "On Track", "hidden": "On Track", "watch": "On Track", "downsell": "At Risk - Downsell",
+IN_SCOPE_CYCLE = ["delayed", "strong", "hidden", "acquired", "healthy", "downsell", "false_alarm", "watch", "hidden",
+                  "strong"]
+REP_STATUS = {"healthy": "On Track", "strong": "On Track", "acquired": "On Track", "hidden": "On Track", "watch": "On Track", "downsell": "At Risk - Downsell",
               "delayed": "At Risk - Delayed", "false_alarm": "At Risk - Delayed"}
 ESCALATION_SUBJECTS = ["Sync failures blocking forecast roll-up", "SSO outage for sales team",
                        "Data export missing opportunities", "Dashboard performance degraded",
@@ -364,6 +436,7 @@ REP_NOTES = {
     "delayed": [("Procurement slow; renewal paperwork not started", "Secure short-term extension"),
                 ("New CFO reviewing all vendor contracts", "Secure short-term extension"),
                 ("Legal reviewing new data terms", "Get redlines back from customer legal")],
+    "acquired": [("No concerns raised", "Send renewal quote"), ("Customer says nothing changes for now", "Renewal kickoff at 90 days")],
     "false_alarm": [("Rep worried about timing; customer has not confirmed", "Confirm signature date"),
                     ("Customer slow to reply to renewal email", "Confirm signature date")],
 }
@@ -602,7 +675,7 @@ def case_row(n, acc_id, subject, priority, status):
 
 
 def write_csv(path, rows):
-    cols = [k for k in rows[0] if not k.startswith("_")]
+    cols = list(dict.fromkeys(k for r in rows for k in r if not k.startswith("_")))  # every column any row uses
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
@@ -628,7 +701,7 @@ def main():
     args = p.parse_args()
 
     today = dt.date.fromisoformat(args.as_of)
-    accounts, contacts, opps, renewals, roles, cases, tasks, answer_key = build(args.seed, today)
+    accounts, parents, contacts, opps, renewals, roles, cases, tasks, answer_key = build(args.seed, today)
     if not args.no_load:  # each opportunity gets its record type (New Sale or Renewal)
         rt = record_type_ids(args.target_org)
         for o in opps:
@@ -637,6 +710,7 @@ def main():
             r["RecordTypeId"] = rt["Renewal"]
     os.makedirs(OUT, exist_ok=True)
     files = {
+        "Parent": write_csv(os.path.join(OUT, "parent_accounts.csv"), parents),  # acquirers, loaded first
         "Account": write_csv(os.path.join(OUT, "accounts.csv"), accounts),
         "Contact": write_csv(os.path.join(OUT, "contacts.csv"), contacts),
         "Opportunity": write_csv(os.path.join(OUT, "opportunities.csv"), opps),
@@ -653,6 +727,7 @@ def main():
     if not args.no_wipe:
         subprocess.run([sys.executable, os.path.join(HERE, "wipe.py"), "--target-org", args.target_org, "--yes"], check=True)
     org = ["--target-org", args.target_org, "--wait", "15", "--external-id", "Demo_External_Id__c"]
+    sf("data", "upsert", "bulk", "--sobject", "Account", "--file", files["Parent"], *org)
     sf("data", "upsert", "bulk", "--sobject", "Account", "--file", files["Account"], *org)
     sf("data", "upsert", "bulk", "--sobject", "Contact", "--file", files["Contact"], *org)
     sf("data", "upsert", "bulk", "--sobject", "Opportunity", "--file", files["Opportunity"], *org)
